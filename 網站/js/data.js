@@ -16,6 +16,7 @@ const DATA = {
     return { id, lesson, dialogue, learning };
   },
   curriculum() { return this.json('data/curriculum.json'); },
+  roster() { return this._roster || (this._roster = API.student('roster').catch((e) => { this._roster = null; throw e; })); },
   rules() { return this.json('data/素養對應規則.json'); },
   prior() { return this.json('data/prior_english.json'); }
 };

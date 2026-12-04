@@ -93,7 +93,7 @@ function doPost(e) {
     const req = JSON.parse(e.postData.contents);
     const p = req.payload || {};
     const studentOK = !!req.classCode && req.classCode === PropertiesService.getScriptProperties().getProperty('CLASS_CODE');
-    const studentActions = { roster: rosterForStudents_, unitGroups: unitGroupsForStudents_, submitAssessment: submitAssessment_ };
+    const studentActions = { roster: rosterForStudents_, unitGroups: unitGroupsForStudents_, submitAssessment: submitAssessment_, progress: progressForStudents_ };
     if (req.action === 'ping') return out({ ok: true, data: { role: studentOK ? 'student' : 'none' } });
     if (studentActions[req.action] && studentOK) return out({ ok: true, data: studentActions[req.action](p) });
     return out({ ok: false, error: '沒有權限或未知的動作：' + req.action });
@@ -448,6 +448,14 @@ function journalRow_(r) {
   o.日期 = dateStr_(r.日期); o.節 = Number(r.節);
   JOURNAL_DIMS.forEach(function (k) { o[k] = r[k] === '' ? '' : Number(r[k]); });
   return o;
+}
+/** 網站首頁「今天上哪一節」用：只給上課進度（日期、單元、節、班級、進度、未完成、下次複習）。
+ *  省思、六面向評分、個別觀察、要調整都不給（學生端拿得到班級代碼）。 */
+function progressForStudents_() {
+  ensure_(SHEET.journal);
+  return rows_(SHEET.journal).map(function (r) {
+    return { 日期: dateStr_(r.日期), 單元: plain_(r.單元), 節: Number(r.節), 班級: plain_(r.班級), 進度: plain_(r.進度), 未完成: plain_(r.未完成), 下次複習: plain_(r.下次複習) };
+  });
 }
 function tc_getJournals(p) {
   assertOwner_(); ensure_(SHEET.journal); p = p || {};

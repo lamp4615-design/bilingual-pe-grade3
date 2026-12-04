@@ -6,7 +6,7 @@ import json, shutil, sys, pathlib, http.server, socketserver, functools
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "_site"
 if OUT.exists(): shutil.rmtree(OUT)
-(OUT / "data" / "coach").mkdir(parents=True)
+(OUT / "data").mkdir(parents=True)
 for f in ("index.html", "style.css", "config.js"): shutil.copy(ROOT / "網站" / f, OUT / f)
 shutil.copytree(ROOT / "網站" / "js", OUT / "js")
 for f in ("curriculum.json", "素養對應規則.json", "prior_english.json"): shutil.copy(ROOT / "知識庫" / f, OUT / "data" / f)
@@ -27,7 +27,6 @@ for lf in sorted((ROOT / "教案").glob("*.json")):
     shutil.copy(lp, OUT / "data" / f"{uid}_learning.json"); entry["learning"] = f"data/{uid}_learning.json"
     units.append(entry)
 json.dump(units, open(OUT / "data" / "units.json", "w", encoding="utf8"), ensure_ascii=False, indent=1)
-for f in (ROOT / "備課教練專案").glob("*.md"): shutil.copy(f, OUT / "data" / "coach" / f.name)
 (OUT / ".nojekyll").write_text("")
 print("已建置", OUT, "單元：", [u["id"] for u in units])
 if "--serve" in sys.argv:

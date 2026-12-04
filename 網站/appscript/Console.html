@@ -91,6 +91,8 @@ const METHODS = {
 };
 const SITE = 'https://lamp4615-design.github.io/bilingual-pe-grade3/';  // 教案資料（單元、節次、評量項目）從網站讀
 const GRADE_LABEL = { 0: '—', 1: '努力中', 2: '達成', 3: '優異' };
+// 回網站看這一節的教案（分頁 v：flow 上課流程、assess 評量）
+const siteLink = (uid, sec, v) => '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(SITE + '#/u/' + uid + '/s/' + sec + '?v=' + (v || 'assess')) + '">看第 ' + sec + ' 節教案 ↗</a>';
 const S = { roster: [], classes: [], scores: {}, groupings: null, tab: 'rec',
   rec: { cls: '', item: '100公尺跑', date: '', trial: 1 },
   view: { cls: '全部', item: '100公尺跑', date: '' },
@@ -206,10 +208,11 @@ async function viewGrade() {
   $('#main').innerHTML = '<div class="card"><div class="row"><div class="f"><label>單元</label><select id="gu">' + us.map((u) => '<option value="' + esc(u.id) + '"' + (u.id === Gd.uid ? ' selected' : '') + '>' + esc(u.title) + '</option>').join('') + '</select></div>' +
     '<div class="f"><label>班級</label><select id="gc">' + optList(S.classes, Gd.cls) + '</select></div>' +
     '<div class="f"><label>節次</label><select id="gs">' + L['節次'].map((x) => '<option value="' + x['節'] + '"' + (x['節'] === Gd.sec ? ' selected' : '') + '>第 ' + x['節'] + ' 節　' + esc(x['主題']) + '</option>').join('') + '</select></div></div>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:6px">' + siteLink(Gd.uid, Gd.sec, 'assess') + '</div>' +
     '<p class="small muted">單元：' + esc(L['單元名稱']) + '。逐人選三等第（努力中／達成／優異），選「—」就是清除。這是老師的形成性觀察，不是成績。</p>' +
     '<details class="small" style="margin:6px 0"><summary>本節評量規準（三等第說明）</summary>' + items.map((n) => { const g = rub[n] || {}; return '<p><b>' + esc(n) + '</b>　優異：' + esc(g['優異'] || '—') + '　／ 達成：' + esc(g['達成'] || '—') + '　／ 努力中：' + esc(g['努力中'] || '—') + '</p>'; }).join('') + '</details>' +
     '<div class="scroll"><table><thead><tr><th>座號</th>' + items.map((n) => '<th>' + esc(n) + '</th>').join('') + '<th>備註</th></tr></thead><tbody>' + clsRoster(Gd.cls).map((r) =>
-      '<tr><td>' + r['座號'] + '</td>' + items.map((n) => '<td><select class="gg" data-no="' + r['座號'] + '" data-it="' + esc(n) + '">' + [0, 1, 2, 3].map((g) => '<option value="' + g + '"' + ((cur[r['座號'] + '|' + n] || 0) === g ? ' selected' : '') + '>' + GRADE_LABEL[g] + '</option>').join('') + '</select></td>').join('') +
+      '<tr><td>' + r['座號'] + (r['暱稱'] ? ' <span class="small muted">' + esc(r['暱稱']) + '</span>' : '') + '</td>' + items.map((n) => '<td><select class="gg" data-no="' + r['座號'] + '" data-it="' + esc(n) + '">' + [0, 1, 2, 3].map((g) => '<option value="' + g + '"' + ((cur[r['座號'] + '|' + n] || 0) === g ? ' selected' : '') + '>' + GRADE_LABEL[g] + '</option>').join('') + '</select></td>').join('') +
       '<td><input class="gn" data-no="' + r['座號'] + '" value="' + esc(note[r['座號']] || '') + '" size="14" maxlength="200"></td></tr>').join('') + '</tbody></table></div>' +
     '<div class="row" style="margin-top:10px"><button class="btn" id="gsv">儲存</button><span class="small muted" id="gm"></span></div></div>';
   $('#gu').onchange = (e) => { Gd.uid = e.target.value; Gd.sec = null; viewGrade(); };
@@ -278,10 +281,11 @@ async function viewJournal() {
   const obsRow = (o) => '<div class="mem jo"><select class="jon"><option value="">座號</option>' + clsRoster(J.cls).map((r) => '<option value="' + r['座號'] + '"' + (Number(o.no) === Number(r['座號']) ? ' selected' : '') + '>' + r['座號'] + (r['暱稱'] ? ' ' + esc(r['暱稱']) : '') + '</option>').join('') + '</select><input class="jot" style="flex:1" maxlength="200" placeholder="例如：主動當計分員、不敢開口說 Swing!" value="' + esc(o.txt || '') + '"><button class="btn sm ghost iconbtn jox" title="刪除">✕</button></div>';
   $('#main').innerHTML = head +
     (prev && (prev['要調整'] || prev['下次複習']) ? '<div class="notice small"><b>上次（第 ' + prev['節'] + ' 節，' + esc(prev['日期']) + '）的紀錄</b>' + (prev['要調整'] ? '<br>要調整：' + esc(prev['要調整']) : '') + (prev['下次複習'] ? '<br>下次複習：' + esc(prev['下次複習']) : '') + '<br><span class="muted">這節有沒有做到？可以寫在下面的「做得好」或「要調整」。</span></div>' : '') +
+    '<div class="row" style="justify-content:flex-end;margin:-4px 0 10px">' + siteLink(J.uid, J.sec, 'flow') + '</div>' +
     '<div class="card"><h3>本節數據（課堂 iPad 與課堂評分）</h3><div id="jdata" class="small muted">載入中…</div></div>' +
     '<div class="card"><div class="row"><div class="f"><label>上課日期</label><input type="date" id="jdt" value="' + esc(J.date) + '"></div>' +
     '<div class="f"><label>進度</label><select id="jp">' + optList(PROG, rec['進度'] || '已完成') + '</select></div>' +
-    '<div class="f" style="flex:1;min-width:14em"><label>沒教完的部分（部分完成／延後時填）</label><input id="jpu" maxlength="500" value="' + esc(rec['未完成'] || '') + '"></div></div>' +
+    '<div class="f" style="flex:1;min-width:14em"><label>沒教完的部分（部分完成／延後時填；會顯示在網站首頁）</label><input id="jpu" maxlength="500" value="' + esc(rec['未完成'] || '') + '"></div></div>' +
     (mineS.length > 1 ? '<p class="small muted" style="margin:6px 0 0">這一節有 ' + mineS.length + ' 天的紀錄：' + mineS.map((r) => '<a href="#" class="jday" data-d="' + esc(r['日期']) + '">' + esc(r['日期']) + '</a>').join('、') + '</p>' : '') +
     (rec['更新時間'] ? '<p class="small muted" style="margin:6px 0 0">已存過（' + esc(rec['更新時間']) + '），修改後再儲存會覆蓋。</p>' : '<p class="small muted" style="margin:6px 0 0">這一天這一節還沒有紀錄。</p>') + '</div>' +
     '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">' +
@@ -296,7 +300,7 @@ async function viewJournal() {
     '<p class="small muted" style="margin:6px 0 0">記下特別的表現或需要關注的同學（只存座號，不存姓名）。</p></div>' +
     '<div class="card"><h3>省思</h3><div class="f"><label>做得好（保留下來）</label><textarea id="jgood" rows="3" maxlength="1000">' + esc(rec['做得好'] || '') + '</textarea></div>' +
     '<div class="f" style="margin-top:8px"><label>要調整（下次怎麼改）</label><textarea id="jfix" rows="3" maxlength="1000">' + esc(rec['要調整'] || '') + '</textarea></div>' +
-    '<div class="f" style="margin-top:8px"><label>下次複習（口令、動作或規則）</label><input id="jrev" maxlength="500" value="' + esc(rec['下次複習'] || '') + '"></div>' +
+    '<div class="f" style="margin-top:8px"><label>下次複習（口令、動作或規則；會顯示在網站首頁）</label><input id="jrev" maxlength="500" value="' + esc(rec['下次複習'] || '') + '"></div>' +
     '<div class="row" style="margin-top:12px"><button class="btn" id="jsv">儲存</button>' + (rec['更新時間'] ? '<button class="btn sm danger" id="jdel">刪除這筆</button>' : '') + '</div></div>';
   bindHead();
   $('#jdt').onchange = (e) => { J.date = e.target.value; viewJournal(); };
@@ -413,6 +417,7 @@ async function viewPeer() {
   let h = '<div class="card"><div class="row"><div class="f"><label>單元</label><select id="pu">' + list.map((x) => '<option value="' + esc(x.u.id) + '"' + (x.u.id === P.uid ? ' selected' : '') + '>' + esc(x.u.title) + '</option>').join('') + '</select></div>' +
     '<div class="f"><label>節次</label><select id="ps">' + secs.map((s) => '<option value="' + s['節'] + '"' + (s['節'] === P.sec ? ' selected' : '') + '>第 ' + s['節'] + ' 節　' + esc(s['主題']) + '</option>').join('') + '</select></div>' +
     '<div class="f"><label>班級</label><select id="pc">' + optList(S.classes, P.cls) + '</select></div></div>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:6px">' + siteLink(P.uid, P.sec, 'assess') + '</div>' +
     '<p class="small muted">' + esc(pc['方式']) + '。每次最高 ' + pc['滿分'] + ' 分；星級：' + pc['星級'].map((x) => '★'.repeat(x['星']) + ' ' + esc(x['稱號']) + (x['門檻'] ? '（平均 ≥ ' + x['門檻'] + '）' : '')).join('、') + '。</p></div>';
   // 2. 組員設定
   const opts = (cur) => '<option value="">—</option>' + roster.map((r) => '<option value="' + r['座號'] + '"' + (Number(cur) === Number(r['座號']) ? ' selected' : '') + '>' + nick(r['座號']) + '</option>').join('');
@@ -1059,7 +1064,15 @@ async function viewRoster() {
 }
 
 /* ===== 啟動 ===== */
-run('tc_init').then((d) => { S.roster = d.roster; S.classes = d.classes; S.rec.cls = S.classes[0]; S.grp.scope = S.classes[0]; go('rec'); })
+const urlParams = () => new Promise((ok) => { try { google.script.url.getLocation((l) => ok((l && l.parameter) || {})); } catch (e) { ok({}); } });
+Promise.all([run('tc_init'), urlParams()]).then(([d, q]) => {
+  S.roster = d.roster; S.classes = d.classes; S.rec.cls = S.classes[0]; S.grp.scope = S.classes[0];
+  const sec = Number(q.sec) > 0 ? Number(q.sec) : null, cls = S.classes.includes(q.cls) ? q.cls : '';
+  if (q.unit) { S.grade.uid = q.unit; S.peer.uid = q.unit; S.jrn.uid = q.unit; }
+  if (sec) { S.grade.sec = sec; S.peer.sec = sec; S.jrn.sec = sec; S.jrn.date = null; S.jrn.mode = 'edit'; }
+  if (cls) { S.grade.cls = cls; S.peer.cls = cls; S.jrn.cls = cls; S.rec.cls = cls; }
+  go(['rec', 'grade', 'peer', 'jrn', 'view', 'stu', 'evt', 'grp', 'ros'].includes(q.tab) ? q.tab : 'rec');
+})
   .catch((e) => { $('#main').innerHTML = '<div class="notice">無法啟動：' + esc(e.message) + '<br>請確認是用「只有我自己」的部署網址開啟，並已登入擁有這份試算表的 Google 帳號。</div>'; });
 </script>
 </body>
