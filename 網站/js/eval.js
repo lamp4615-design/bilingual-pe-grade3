@@ -8,12 +8,12 @@ const Eval = {
     for (const it of q) { try { await API.student('submitAssessment', it); } catch (e) { rest.push(it); } }
     store.set(this.queueKey, rest);
   },
-  async send(rec) {
-    try { if (!API.enabled()) throw new Error('demo'); await API.student('submitAssessment', rec); return true; }
-    catch (e) {
-      if (API.enabled()) { const q = store.get(this.queueKey, []); q.push(rec); store.set(this.queueKey, q); }
-      return false;
-    }
+  pending() { return store.get(this.queueKey, []).length; },
+  /* 回傳 'ok'（已送出）、'queued'（網路不穩，先存在這台平板，之後自動補送）、'demo'（示範模式，不送也不存） */
+  async send(rec, demo) {
+    if (demo || !API.enabled()) return 'demo';
+    try { await API.student('submitAssessment', rec); return 'ok'; }
+    catch (e) { const q = store.get(this.queueKey, []); q.push(rec); store.set(this.queueKey, q); return 'queued'; }
   }
 };
 const FACES = [[3, '😀', '我很棒', 'Great!'], [2, '🙂', '還不錯', 'OK'], [1, '💪', '我還要練習', 'Try again']];
@@ -33,7 +33,9 @@ Pages.eval = async function (id, no, q) {
   if (!demo) { try { groups = (await API.student('unitGroups', { '單元': L['課程名稱'] })) || []; } catch (e) { groups = []; } }
   Eval.flush();
   const classes = [...new Set(roster.map((r) => r['班級'] || '甲班'))].sort();
-  const st = { step: classes.length > 1 ? 'cls' : 'team', cls: classes[0], team: null, me: null, mode: null, idx: 0, target: null, tteam: null, grades: [], count: 0 };
+  const st = { step: classes.length > 1 ? 'cls' : 'team', cls: classes[0], team: null, me: null, mode: null, idx: 0, target: null, tteam: null, grades: [], count: 0, queued: 0 };
+  let busy = false;                                      // 送出中：忽略連點，避免同一題送兩次、跳過下一題
+  const selfQ = (item) => ((rub[item] || {})['各節自評'] || {})[String(s['節'])] || rub[item]['學生自評'];   // 自評題：有該節版本就用該節的
   const mine = () => roster.filter((r) => (r['班級'] || '甲班') === st.cls);
   const grpOf = () => groups.filter((g) => (g['班級'] || '甲班') === st.cls);
   const byGroup = () => grpOf().length > 0;
@@ -60,7 +62,7 @@ Pages.eval = async function (id, no, q) {
 
   function view() {
     const head = `<div class="eval"><h1>第 ${s['節']} 節　${esc(s['主題'])}</h1>
-      ${demo ? '<p class="notice warn" style="text-align:center">示範模式：尚未連線，送出的資料不會儲存。</p>' : ''}`;
+      ${demo ? '<p class="notice warn" style="text-align:center">示範模式：沒有連上後端，作答不會送出、也不會保存。</p>' : ''}`;
     if (st.step === 'cls') return head + `<p class="lead">你是哪一班？ Which class?</p><div class="big">${classes.map((c) => `<button data-cls="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>`;
     if (st.step === 'team') return head + `<p class="lead">${esc(st.cls)}：${askTeam()}</p><div class="big">${teamsOf().map((t) => `<button class="${tcls(t)}" data-team="${esc(t)}">${tname(t)}</button>`).join('')}</div>${classes.length > 1 ? back('cls') : ''}</div>`;
     if (st.step === 'me') return head + `<p class="lead">你是幾號？ Who are you?</p><div class="big">${membersOf(st.team).map((r) => mbtn(r, st.team, 'data-me')).join('')}</div>${back('team')}</div>`;
@@ -69,10 +71,10 @@ Pages.eval = async function (id, no, q) {
       ${ev['同儕'].length ? '<button data-mode="peer">⭐ 觀察夥伴<br><small>Watch a Teammate</small></button>' : ''}</div>
       ${st.count ? `<p class="lead">已送出 ${st.count} 筆，謝謝你！</p>` : ''}${back('me')}</div>`;
     if (st.step === 'self') {
-      const r = rub[ev['自評'][st.idx]];
-      return head + `<p class="q">${esc(r['學生自評']['中文'])}</p><p class="q-en">${esc(r['學生自評']['英文'])}</p>
+      const r = selfQ(ev['自評'][st.idx]);
+      return head + `<p class="q">${esc(r['中文'])}</p><p class="q-en">${esc(r['英文'])}</p>
         <div class="big faces">${FACES.map(([g, f, zh, en]) => `<button data-g="${g}">${f}<small>${zh}<br>${en}</small></button>`).join('')}</div>
-        <p class="lead">${st.idx + 1} / ${ev['自評'].length}</p></div>`;
+        <p class="lead">${esc(label(person(st.me)))} 號　${st.idx + 1} / ${ev['自評'].length}</p>${st.idx === 0 ? back(ev['同儕'].length ? 'menu' : 'me') : ''}</div>`;
     }
     if (st.step === 'ptarget') return head + `<p class="lead">${byGroup() ? '你要觀察哪一組？ Which group?' : '你要觀察哪一隊？ Which team?'}</p><div class="big">${teamsOf().map((t) => `<button class="${tcls(t)}" data-tteam="${esc(t)}">${tname(t)}</button>`).join('')}</div>${back('menu')}</div>`;
     if (st.step === 'ptarget2') return head + `<p class="lead">觀察誰？ Who?</p><div class="big">${membersOf(st.tteam).filter((r) => Number(r['座號']) !== st.me).map((r) => mbtn(r, st.tteam, 'data-target')).join('')}</div>${back('ptarget')}</div>`;
@@ -87,7 +89,9 @@ Pages.eval = async function (id, no, q) {
         <p style="text-align:center"><button class="btn" id="sendpeer" style="font-size:1.3rem;padding:12px 32px" ${st.cheer ? '' : 'disabled'}>送出 Send</button></p></div>`;
     }
     if (st.step === 'thanks') return head + `<p class="q" style="font-size:2.4rem">🎉</p><p class="q">謝謝你！</p><p class="q-en">Thank you!</p>
-      <div class="big"><button data-go="menu">再做一個</button></div></div>`;
+      ${st.queued ? `<p class="notice warn" style="text-align:center">網路不穩：有 ${Eval.pending()} 筆先存在這台平板，連上網路後會自動補送。</p>` : ''}
+      <p class="lead">把平板交給下一位同學 Pass it on!</p>
+      <div class="big"><button data-go="me" class="${tcls(st.team)}">下一位同學<br><small>Next student</small></button>${ev['同儕'].length ? '<button data-go="menu">回到我的選單<br><small>My menu</small></button>' : ''}</div></div>`;
     return '';
   }
   function base(item, type) {
@@ -95,11 +99,11 @@ Pages.eval = async function (id, no, q) {
   }
   function bind(root) {
     root.onclick = async (e) => {
-      const b = e.target.closest('button'); if (!b) return;
+      const b = e.target.closest('button'); if (!b || busy) return;
       const d = b.dataset;
       if (d.cls) { st.cls = d.cls; st.step = 'team'; }
       else if (d.team) { st.team = d.team; st.step = 'me'; }
-      else if (d.me) { st.me = +d.me; st.step = 'menu'; }
+      else if (d.me) { st.me = +d.me; st.count = 0; st.queued = 0; st.step = ev['同儕'].length ? 'menu' : 'self'; st.idx = 0; }
       else if (d.mode) { st.mode = d.mode; st.idx = 0; st.grades = []; st.step = d.mode === 'self' ? 'self' : 'ptarget'; }
       else if (d.tteam) { st.tteam = d.tteam; st.step = 'ptarget2'; }
       else if (d.target) { st.target = +d.target; st.step = 'peer'; st.idx = 0; st.grades = []; }
@@ -109,11 +113,16 @@ Pages.eval = async function (id, no, q) {
         const g = +d.g;
         if (st.step === 'self') {
           const item = ev['自評'][st.idx];
-          await Eval.send(Object.assign(base(item, '自評'), { '等第': g })); st.count++;
+          busy = true; root.classList.add('busy');
+          const r = await Eval.send(Object.assign(base(item, '自評'), { '等第': g }), demo).finally(() => { busy = false; root.classList.remove('busy'); });
+          st.count++; if (r === 'queued') st.queued++;
           st.idx++; if (st.idx >= ev['自評'].length) st.step = 'thanks';
         } else { st.grades.push(g); st.idx++; if (st.idx >= ev['同儕'].length) { st.step = 'cheer'; st.cheer = null; } }
       } else if (b.id === 'sendpeer') {
-        for (let i = 0; i < ev['同儕'].length; i++) await Eval.send(Object.assign(base(ev['同儕'][i], '同儕'), { '被評者座號': st.target, '等第': st.grades[i], '鼓勵語': st.cheer })); st.count += ev['同儕'].length; st.step = 'thanks';
+        busy = true; root.classList.add('busy');
+        try { for (let i = 0; i < ev['同儕'].length; i++) { const r = await Eval.send(Object.assign(base(ev['同儕'][i], '同儕'), { '被評者座號': st.target, '等第': st.grades[i], '鼓勵語': st.cheer }), demo); if (r === 'queued') st.queued++; } }
+        finally { busy = false; root.classList.remove('busy'); }
+        st.count += ev['同儕'].length; st.step = 'thanks';
       } else return;
       draw();
     };

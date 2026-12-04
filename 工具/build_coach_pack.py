@@ -1,13 +1,35 @@
 #!/usr/bin/env python3
 """產生「備課教練」Claude 專案的單元知識檔（上傳到專案知識庫）。
 用法：python 工具/build_coach_pack.py 接力賽
-讀：教案/{單元}.json、對話練習/{單元}_對話.json、知識庫/prior_english.json
+讀：教案/{單元}.json、對話練習/{單元}_對話.json（沒有時改讀 {單元}_角色.json，各節內容由教案產生）、知識庫/prior_english.json
 寫：備課教練專案/知識_{單元}.md"""
 import json, sys, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 unit = sys.argv[1]
 L = json.load(open(ROOT / "教案" / f"{unit}.json", encoding="utf8"))
-D = json.load(open(ROOT / "對話練習" / f"{unit}_對話.json", encoding="utf8"))
+DF = ROOT / "對話練習" / f"{unit}_對話.json"
+if DF.exists():
+    D = json.load(open(DF, encoding="utf8"))
+else:   # 沒有寫好的對話腳本：角色卡讀 {單元}_角色.json，各節的重點、突發狀況、較不熟悉由教案與學習項目產生
+    import re
+    roles = json.load(open(ROOT / "對話練習" / f"{unit}_角色.json", encoding="utf8"))["學生角色"]
+    LM = ROOT / "學習紀錄" / f"{unit}_學習項目.json"
+    items = json.load(open(LM, encoding="utf8"))["項目"] if LM.exists() else []
+    def _first(i): return min(i.get("出現節") or [99])
+    def _troubles(s):
+        out = []
+        for a in s["活動"]:
+            for t in re.split(r"[。]", a.get("提醒", "")):
+                t = t.strip(" ※")
+                if "➔" in t: out.append(t)
+        return out or ["學生沒聽懂口令，用中文問「什麼意思？」"]
+    D = {"學生角色": roles, "節次": [{
+        "生活情境": (s.get("主題英文") or s["主題"]) + "（本節沒有寫好的對話腳本，請依下方「教案要說的話」即時編寫課堂對話）",
+        "場景": [],
+        "教師重點": s.get("本節目標") or [s["主題"]],
+        "突發狀況": _troubles(s),
+        "預期不熟悉": [i["內容"] for i in items if i.get("新") and _first(i) == s["節"] and i["類型"] in ("新字詞", "英語用語")] or ["本節口令：" + " / ".join(s["活動"][0]["教師語句"][:4])],
+    } for s in L["節次"]]}
 P = json.load(open(ROOT / "知識庫" / "prior_english.json", encoding="utf8"))
 lg = L["語言目標"]
 o = []; a = o.append

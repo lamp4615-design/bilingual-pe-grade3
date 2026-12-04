@@ -21,6 +21,8 @@ for lf in sorted((ROOT / "教案").glob("*.json")):
     entry = {"id": uid, "title": L["課程名稱"], "lesson": f"data/{uid}.json", "dialogue": None}
     df = ROOT / "對話練習" / f"{lf.stem}_對話.json"
     if df.exists(): shutil.copy(df, OUT / "data" / f"{uid}_dialogue.json"); entry["dialogue"] = f"data/{uid}_dialogue.json"
+    imgs = ROOT / "教案" / "圖" / lf.stem                     # 教案附圖（場地配置、動作圖解）
+    if imgs.is_dir(): shutil.copytree(imgs, OUT / "img" / uid)
     lp, lo = build_learning_map.build(lf.stem)
     shutil.copy(lp, OUT / "data" / f"{uid}_learning.json"); entry["learning"] = f"data/{uid}_learning.json"
     units.append(entry)

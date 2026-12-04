@@ -424,11 +424,25 @@ async function viewPeer() {
   // 3. 輸入計分表
   const mine = rows.filter((r) => r['組別'] === P.grp), old = {}; mine.forEach((r) => { old[r['輪'] + '|' + r['計分員座號'] + '|' + r['打者座號']] = r; });
   const ready = Object.keys(P.memb[P.grp] || {}).length > 0;
-  h += '<div class="card"><h3>輸入計分表</h3><div class="row"><div class="f"><label>組別</label><select id="pg">' + optList(labels, P.grp) + '</select></div>' +
+  h += '<div class="card"><h3>輸入計分表</h3><div class="row"><div class="f"><label>' + (pc['配對'] ? '進攻隊' : '組別') + '</label><select id="pg">' + optList(labels, P.grp) + '</select></div>' +
     '<div class="f"><label>輸入方式</label><select id="pmode"><option value="item"' + (P.mode === 'item' ? ' selected' : '') + '>逐項輸入（和計分表欄位相同）</option><option value="tot"' + (P.mode === 'tot' ? ' selected' : '') + '>只輸入本次得分</option></select></div></div>';
   if (!ready) h += '<div class="notice">請先在上方「組員設定」指定 ' + P.grp + ' 組的組內編號。</div>';
   else {
     h += '<p class="small muted">空白＝這次沒有打（缺席或時間不夠），不會計入。' + pc['項目'].map((it) => '<b>' + esc(it['名稱']) + '</b>：' + esc(it['說明'])).join('；') + '</p>';
+    const itemCells = (o) => { let items = []; try { items = o && o['項目分數'] ? JSON.parse(o['項目分數']) : []; } catch (e) { items = []; }
+      return (P.mode === 'item' ? pc['項目'].map((it, i) => '<td><select class="pi" data-i="' + i + '"><option value="">—</option>' + it['分數'].map((v) => '<option' + (o && items[i] === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>').join('') : '') +
+        '<td>' + (P.mode === 'item' ? '<b class="pt">' + (o ? o['得分'] : '—') + '</b>' : '<input class="pt" type="number" min="0" max="' + pc['滿分'] + '" step="1" style="width:5em" value="' + (o ? o['得分'] : '') + '">') + '</td>'; };
+    if (pc['配對']) {            // 跨隊一對一（例如第十節分組賽）：觀察隊的觀察員 k 號評進攻隊的打者；這裡選的「組別」是進攻隊
+      const og = (pc['觀察隊'] || {})[P.grp] || '';
+      h += '<p class="small"><b>' + P.grp + ' 隊進攻</b>，由 <b>' + esc(og || '（未指定）') + ' 隊</b>觀察。觀察員依教案配對；若當天有調動，可直接改觀察員。</p>';
+      h += pc['輪替'].map((rd) => '<div class="card" style="margin:8px 0"><b>第 ' + rd['輪'] + ' 輪</b>' +
+        '<div class="scroll"><table><thead><tr><th>打者（' + P.grp + ' 隊）</th><th>觀察員</th>' + (P.mode === 'item' ? pc['項目'].map((it) => '<th>' + esc(it['名稱']) + '</th>').join('') : '') + '<th>本次得分</th></tr></thead><tbody>' +
+        rd['打者'].map((bk, i) => { const b = seatOf(P.grp, bk); if (!b) return '<tr><td>' + bk + ' 號</td><td colspan="9" class="muted small">組內編號未設定</td></tr>';
+          const prevRow = rows.find((r) => r['組別'] === P.grp && Number(r['輪']) === rd['輪'] && Number(r['打者座號']) === Number(b));
+          const ok = rd['計分員'][i], s0 = prevRow ? prevRow['計分員座號'] : seatOf(og, ok);
+          return '<tr class="pr" data-r="' + rd['輪'] + '" data-b="' + b + '"><td>' + bk + ' 號（' + nick(b) + '）</td><td><select class="ps">' + opts(s0) + '</select><div class="small muted">' + esc(og) + ' 隊 ' + ok + ' 號</div></td>' + itemCells(prevRow) + '</tr>'; }).join('') +
+        '</tbody></table></div></div>').join('');
+    } else
     h += pc['輪替'].map((rd) => { const scs = rd['計分員'].map((k) => seatOf(P.grp, k)).filter(Boolean);
       return '<div class="card" style="margin:8px 0"><b>第 ' + rd['輪'] + ' 輪</b>　<span class="small">計分員：' + rd['計分員'].map((k) => k + ' 號' + (seatOf(P.grp, k) ? '（座號 ' + nick(seatOf(P.grp, k)) + '）' : '（未設定）')).join('、') + '</span>' +
         '<div class="scroll"><table><thead><tr><th>打者</th><th>計分員</th>' + (P.mode === 'item' ? pc['項目'].map((it) => '<th>' + esc(it['名稱']) + '</th>').join('') : '') + '<th>本次得分</th></tr></thead><tbody>' +
@@ -468,7 +482,8 @@ async function viewPeer() {
   if ($('#psv')) $('#psv').onclick = async () => {
     const out = []; let bad = '';
     $$('tr.pr').forEach((tr) => {
-      const base = { 輪: Number(tr.dataset.r), 計分員座號: Number(tr.dataset.s), 打者座號: Number(tr.dataset.b) };
+      const ps = $('.ps', tr), base = { 輪: Number(tr.dataset.r), 計分員座號: Number(ps ? ps.value : tr.dataset.s), 打者座號: Number(tr.dataset.b) };
+      if (ps && !ps.value) { const has = $$('.pi', tr).some((x) => x.value !== '') || ($('input.pt', tr) && $('input.pt', tr).value.trim() !== ''); if (has) bad = '第 ' + base.輪 + ' 輪 ' + base.打者座號 + ' 號沒有選觀察員'; return; }
       if (P.mode === 'item') { const vs = $$('.pi', tr).map((x) => x.value); if (vs.every((v) => v === '')) return; if (vs.some((v) => v === '')) { bad = '第 ' + base.輪 + ' 輪 ' + base.打者座號 + ' 號有項目沒填'; return; }
         out.push(Object.assign(base, { 項目分數: JSON.stringify(vs.map(Number)), 得分: vs.reduce((a, v) => a + Number(v), 0) })); }
       else { const v = $('.pt', tr).value.trim(); if (v === '') return; const n = Number(v); if (!(n >= 0 && n <= pc['滿分'])) { bad = '第 ' + base.輪 + ' 輪 ' + base.打者座號 + ' 號的得分要在 0–' + pc['滿分']; return; } out.push(Object.assign(base, { 項目分數: '', 得分: n })); }

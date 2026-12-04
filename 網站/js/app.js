@@ -14,8 +14,9 @@ async function route() {
     let page;
     if (key === 'home') page = await Pages.home();
     else if (key === 'u') {
-      const id = seg[1] || 'relay';
-      if (seg[2] === 'map') page = await Pages.map(id);
+      const id = seg[1];
+      if (!id) page = await Pages.units();
+      else if (seg[2] === 'map') page = await Pages.map(id);
       else if (seg[2] === 's' && seg[3]) page = await Pages.session(id, seg[3]);
       else if (seg[2] === 's') page = await Pages.sessions(id);
       else if (seg[2] === 'assess') page = await Pages.assess(id);

@@ -2,7 +2,7 @@
 const Pages = {};
 
 /* ---------- 首頁 ---------- */
-Pages.home = async function () {
+async function unitCards() {
   const units = await DATA.units();
   let cards = '';
   for (const u of units) {
@@ -15,6 +15,13 @@ Pages.home = async function () {
       <div class="small muted">新字詞　${chips(lg['新字詞'], 'new')}</div>
       <div class="small muted" style="margin-top:6px">${esc(lesson['領綱核心素養'].join('、'))}</div></a>`;
   }
+  return cards;
+}
+Pages.units = async function () {
+  return { html: `<h1>教案</h1><p class="muted">選一個單元，看概覽、課綱對照、各節進程與評量。</p><div class="grid">${await unitCards()}</div>` };
+};
+Pages.home = async function () {
+  const cards = await unitCards();
   return {
     html: `<section class="hero"><h1>陪我共學、共創、記錄的備課夥伴</h1>
       <p>每份教案都從總綱、領綱、學習表現、學習內容出發；教完的內容會被記下來，下一個單元再螺旋複習。</p></section>
@@ -91,45 +98,109 @@ Pages.sessions = async function (id) {
   return {
     html: `${unitHead(L)}${unitTabs(id, 's')}<div class="grid">${L['節次'].map((s) => `
       <a class="card sess" href="#/u/${id}/s/${s['節']}"><div class="no">${s['節']}</div>
-        <div><b>${esc(s['主題'])}</b><div class="small muted">${esc(s['場地'] || '')}</div>
-        <div class="small" style="margin-top:6px">${esc((s['複習'] || [])[0] || '')}</div></div></a>`).join('')}</div>`
+        <div><b>${esc(s['主題'])}</b>${s['主題英文'] ? `<div class="small" lang="en">${esc(s['主題英文'])}</div>` : ''}
+        <div class="small muted">${esc(s['場地'] || '')}${s['同儕計分'] ? '　評：' + esc(s['同儕計分']['對應評量項目']) : ''}</div>
+        <div class="small" style="margin-top:6px">${esc(((s['本節目標'] || [])[0] || (s['複習'] || [])[0] || '').replace(/^技能：/, ''))}</div></div></a>`).join('')}</div>`
   };
 };
 
 /* ---------- 單節 ---------- */
 const spk = (w) => `<span class="who w-${esc(w)}">${esc({ T: '老師', Ss: '全班' }[w] || w)}</span>`;
+const CNUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+const starTxt = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
+const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+/* 評量規準的某一項在第 no 節的等第文字與自評題（有「各節等第」「各節自評」就用該節的） */
+function rubricFor(L, item, no) {
+  const r = (L['評量規準'] || []).find((x) => x['項目'] === item); if (!r) return null;
+  return { r, grade: (r['各節等第'] || {})[String(no)] || r['等第'], self: (r['各節自評'] || {})[String(no)] || r['學生自評'] };
+}
+/* 同儕計分：輪替表、項目、星級、小組得分，與一張可列印的空白計分表 */
+function peerCard(s) {
+  const pc = s['同儕計分']; if (!pc) return '';
+  const pair = !!pc['配對'];
+  const rot = `<table class="mini"><thead><tr><th>輪</th><th>${pair ? '觀察員 → 打者（一對一）' : '計分員'}</th>${pair ? '' : '<th>受評順序</th>'}</tr></thead><tbody>${pc['輪替'].map((r) => pair
+    ? `<tr><td>第 ${r['輪']} 輪</td><td>${r['計分員'].map((k, i) => `${k}→${r['打者'][i]}`).join('　')}</td></tr>`
+    : `<tr><td>第 ${r['輪']} 輪</td><td>${r['計分員'].join('、')} 號</td><td>${r['打者'].join(' → ')}</td></tr>`).join('')}</tbody></table>`;
+  const items = `<table class="mini"><thead><tr><th>項目</th><th>分數</th><th>怎麼給分</th></tr></thead><tbody>${pc['項目'].map((it) => `<tr><td><b>${esc(it['名稱'])}</b></td><td>${it['分數'].join('／')}</td><td>${esc(it['說明'])}</td></tr>`).join('')}
+    <tr><td><b>本次得分</b></td><td>0～${pc['滿分']}</td><td>${pc['計分員人數'] > 1 && !pair ? '同一次 2 位計分員各自給分；差距 ≥ ' + (pc['查核差距'] || 2) + ' 分由老師查核' : '各項相加'}</td></tr></tbody></table>`;
+  const stars = pc['星級'].map((x) => `<span class="chip">${starTxt(x['星'])} ${esc(x['稱號'])}　${x['門檻'] ? '平均 ≥ ' + x['門檻'] : '其餘'}　→ ${esc(pc['星級對應等第'][String(x['星'])] || '')}</span>`).join('');
+  const gr = s['小組得分'];
+  const head = `<tr><th>${pair ? '輪／打者' : '打者編號'}</th>${pc['項目'].map((it) => `<th>${esc(it['名稱'])}<br><small>${it['分數'].join('／')}</small></th>`).join('')}<th>本次得分<br><small>0～${pc['滿分']}</small></th></tr>`;
+  const blank = (label) => `<tr><td>${label}</td>${pc['項目'].map(() => '<td></td>').join('')}<td></td></tr>`;
+  const sheet = pair
+    ? `<div class="sheet"><b>第${CNUM[s['節']]}節　觀察員：＿＿隊＿＿號（每位觀察員一張）</b><table class="mini sheet-t"><thead>${head}</thead><tbody>${pc['輪替'].map((r) => blank(`第 ${r['輪']} 輪　打者＿＿隊＿＿號`)).join('')}</tbody></table></div>`
+    : pc['輪替'].map((r) => `<div class="sheet"><b>第${CNUM[s['節']]}節　第 ${r['輪']} 輪　組別：＿＿　計分員：${r['計分員'].join('、')} 號（每位計分員各填一張）</b>
+    <table class="mini sheet-t"><thead>${head}</thead><tbody>${r['打者'].map((b) => blank(b + ' 號')).join('')}</tbody></table></div>`).join('');
+  return `<div class="card score" id="peer"><h3>同儕計分（紙本，課後輸入教師後台）</h3>
+    <p><b>評量項目：</b>${esc(pc['對應評量項目'])}　<b>每組：</b>${pc['每組人數']} 人　<b>${pair ? '觀察員' : '計分員'}：</b>${pair ? '觀察隊每人配 1 位打者' : '每輪 ' + pc['計分員人數'] + ' 位'}</p>
+    <p class="small">${esc(pc['方式'])}</p>
+    ${pc['觀察隊'] ? `<p class="small"><b>誰觀察誰：</b>${Object.entries(pc['觀察隊']).map(([a, o]) => `${esc(a)} 隊進攻 → ${esc(o)} 隊觀察`).join('；')}</p>` : ''}
+    <div class="two"><div><h4>輪替</h4>${rot}</div><div><h4>計分項目</h4>${items}</div></div>
+    <h4>個人星級（個人平均 → 等第）</h4><div>${stars}</div>
+    ${gr ? `<h4>小組得分</h4><p class="small">${esc(gr['說明'])}</p>` : ''}
+    <details><summary>空白計分表（可列印）</summary>${sheet}</details>
+    <div class="row noprint" style="margin-top:8px"><button class="btn sm ghost" id="printsheet">只列印計分表</button>
+      ${API.consoleUrl() ? `<a class="btn sm ghost" href="${esc(API.consoleUrl())}" target="_blank" rel="noopener">到教師後台輸入</a>` : ''}</div></div>`;
+}
+function figCard(id, s) {
+  const g = s['圖'] || {}, field = asList(g['場地']), acts = asList(g['動作']), notes = s['場地配置說明'] || [];
+  if (!field.length && !acts.length && !notes.length) return '';
+  const img = (n) => `<figure><a href="img/${esc(id)}/${encodeURIComponent(n)}" target="_blank" rel="noopener"><img loading="lazy" src="img/${esc(id)}/${encodeURIComponent(n)}" alt="${esc(n.replace(/\.\w+$/, '').replace(/^圖\d+_/, ''))}"></a><figcaption>${esc(n.replace(/\.\w+$/, '').replace(/_/g, ' '))}</figcaption></figure>`;
+  return `<div class="card" id="field"><h3>場地與動作圖解</h3>${notes.length ? `<ul class="small plain">${notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    <div class="figs">${field.map(img).join('')}${acts.map(img).join('')}</div><p class="small muted noprint">點圖可放大。</p></div>`;
+}
+function evalCard(id, L, s) {
+  const ev = s['學生評量'] || { '自評': [], '同儕': [] };
+  const self = ev['自評'].map((it) => { const x = rubricFor(L, it, s['節']); return `<li><b>${esc(it)}</b>：${esc(x ? x.self['中文'] : '')} <span class="muted small" lang="en">${esc(x ? x.self['英文'] : '')}</span></li>`; }).join('');
+  const tg = (s['教師評量'] || []).map((it) => { const x = rubricFor(L, it, s['節']); if (!x) return `<tr><td>${esc(it)}</td><td colspan="3"></td></tr>`;
+    const viaPeer = s['同儕計分'] && s['同儕計分']['對應評量項目'] === it;
+    return `<tr><td><b>${esc(it)}</b>${viaPeer ? '<div class="small muted">由同儕計分換算</div>' : ''}</td><td>${esc(x.grade['優異'])}</td><td>${esc(x.grade['達成'])}</td><td>${esc(x.grade['努力中'])}</td></tr>`; }).join('');
+  return `<div class="card" id="assess"><h3>本節評量</h3>
+    <h4>教師課堂評分（三等第，課後登記在教師後台）</h4><div class="scroll"><table class="mini"><thead><tr><th>項目</th><th>優異</th><th>達成</th><th>努力中</th></tr></thead><tbody>${tg}</tbody></table></div>
+    <h4>學生 iPad 自評（總結階段，每組 1 台輪流）</h4><ol class="small">${self || '<li>—</li>'}</ol>
+    <div class="row noprint"><input id="code" placeholder="班級代碼（選填，加進連結）" size="16" value="${esc(API.code())}"><button class="btn sm" id="copylink">複製學生自評連結</button>
+      <a class="btn sm ghost" href="#/eval/${id}/${s['節']}">預覽學生頁</a></div></div>`;
+}
 Pages.session = async function (id, no) {
   const { lesson: L, dialogue: D } = await DATA.unit(id);
   const s = L['節次'].find((x) => x['節'] === Number(no));
   if (!s) throw new Error('沒有第 ' + no + ' 節');
   const d = D && D['節次'].find((x) => x['節'] === s['節']);
   const prev = L['節次'].find((x) => x['節'] === s['節'] - 1), next = L['節次'].find((x) => x['節'] === s['節'] + 1);
-  const part = (p) => `<div class="part"><h4>${esc(p['名稱'])}<span class="min">${esc(p['分鐘'] || '')}${p['分鐘'] ? ' 分' : ''}</span></h4>
-    <p>${esc(p['流程'] || p['說明'] || '')}</p>
-    <div><b class="small muted">教師語句</b> ${chips(p['教師語句'], 'say')}</div>
-    ${p['學生回應'] ? `<div><b class="small muted">學生回應</b> ${chips(p['學生回應'], 'say')}</div>` : ''}
+  const part = (p, key) => `<div class="part" id="${key}"><h4>${esc(p['名稱'])}<span class="min">${esc(p['分鐘'] || '')}${p['分鐘'] ? ' 分' : ''}</span></h4>
+    <div class="say"><b class="small muted">教師口令</b> ${chips(p['教師語句'], 'say')}</div>
+    ${p['學生回應'] ? `<div class="say"><b class="small muted">學生回應</b> ${chips(p['學生回應'], 'say')}</div>` : ''}
+    <p>${esc(String(p['流程'] || p['說明'] || '').replace(/示意圖見附錄[一二三四五]/g, '示意圖見本頁「場地與動作圖解」'))}</p>
     ${p['TPR流程'] ? `<div class="steps"><div><b>聽 LISTEN</b>${esc(p['TPR流程']['聽'])}</div><div><b>做 DO</b>${esc(p['TPR流程']['做'])}</div><div><b>說 SAY</b>${esc(p['TPR流程']['說'])}</div></div>` : ''}
-    ${p['CLIL4C'] ? `<div class="small muted">4C｜內容：${esc(p['CLIL4C']['內容'])}；溝通：${esc(p['CLIL4C']['溝通'])}；認知：${esc(p['CLIL4C']['認知'])}；文化：${esc(p['CLIL4C']['文化'])}</div>` : ''}
     ${p['提醒'] ? `<div class="tip">${esc(p['提醒'])}</div>` : ''}
+    ${p['CLIL4C'] ? `<div class="small muted">4C｜內容：${esc(p['CLIL4C']['內容'])}；溝通：${esc(p['CLIL4C']['溝通'])}；認知：${esc(p['CLIL4C']['認知'])}；文化：${esc(p['CLIL4C']['文化'])}</div>` : ''}
     <div class="small" style="margin-top:6px">${chips(p['對應學習表現'], 'code')}${chips(p['對應學習內容'], 'code')}${chips(p['對應目標'])}</div></div>`;
-  const w = Object.assign({ '名稱': `暖身（${s['暖身分鐘']} 分）` }, s['暖身']); w['分鐘'] = '';
+  const w = Object.assign({ '名稱': '暖身（準備階段）', '分鐘': s['暖身分鐘'] }, s['暖身']);
   const t = s['總結'];
-  const ev = s['學生評量'] || { '自評': [], '同儕': [] };
-  const dlg = d ? d['場景'].map((sc) => `<details><summary>${esc(sc['名稱'])}</summary><p class="small muted">${esc(sc['說明'])}</p>${sc['對話'].map((l) =>
+  const parts = [['w', '暖身', s['暖身分鐘']]].concat(s['活動'].map((a, i) => ['a' + i, a['名稱'].split(' ').slice(0, 2).join(' '), a['分鐘']]), [['sum', '總結', s['總結分鐘']]]);
+  const total = parts.reduce((a, p) => a + Number(p[2] || 0), 0);
+  const timeline = `<div class="timeline noprint">${parts.map(([k, n, m]) => `<a href="javascript:void(0)" data-jump="${k}" style="flex:${m}">${esc(n)}<small>${m} 分</small></a>`).join('')}</div><p class="small muted noprint" style="margin-top:2px">共 ${total} 分鐘　·　點色塊跳到該段</p>`;
+  const dlg = d ? (d['場景'] || []).map((sc) => `<details><summary>${esc(sc['名稱'])}</summary><p class="small muted">${esc(sc['說明'])}</p>${sc['對話'].map((l) =>
     `<div class="dlg">${spk(l['說話者'])}<div>${esc(l['英文'])}${l['中文'] ? `<div class="zh">${esc(l['中文'])}</div>` : ''}${l['提示'] ? `<div class="hint">${esc(l['提示'])}</div>` : ''}</div></div>`).join('')}</details>`).join('') : '';
+  const prevLink = prev ? `<a href="#/u/${id}/s/${prev['節']}">第 ${prev['節']} 節 ${esc(prev['主題'])}</a>` : '';
+  const cmd = `練習 ${L['課程名稱']} 第 ${s['節']} 節`;
   return {
-    html: `<div class="small"><a href="#/u/${id}/s">← 各節進程</a></div><h1>第 ${s['節']} 節　${esc(s['主題'])}</h1>
+    html: `<div class="small noprint"><a href="#/u/${id}/s">← 各節進程</a></div><h1>第 ${s['節']} 節　${esc(s['主題'])}</h1>
+    ${s['主題英文'] ? `<p class="lead-en" lang="en">${esc(s['主題英文'])}</p>` : ''}
     <div class="row small muted"><span>${esc(s['場地'] || '')}</span><span>·</span><span>器材：${esc((s['器材'] || []).join('、'))}</span></div>
-    <div class="card"><b>複習（螺旋）</b><ul style="margin:6px 0 0">${(s['複習'] || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
-    <div class="card"><h3>準備 · 發展 · 總結</h3>${part(w)}${s['活動'].map(part).join('')}
-      <div class="part"><h4>總結<span class="min">${s['總結分鐘']} 分</span></h4><p>${esc(t['提問'].join('；'))}</p><p class="small muted">預告：${esc(t['預告'])}　Exit：${esc(t['Exit'])}</p></div></div>
+    ${timeline}
+    ${(s['本節目標'] || []).length ? `<div class="card"><h3>本節目標</h3><ul style="margin:0">${s['本節目標'].map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    <div class="card"><b>複習（承接${prevLink ? '：' + prevLink : '先備經驗'}）</b><ul style="margin:6px 0 0">${(s['複習'] || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    ${figCard(id, s)}
+    <div class="card"><h3>準備 · 發展 · 總結</h3>${part(w, 'w')}${s['活動'].map((a, i) => part(a, 'a' + i)).join('')}
+      <div class="part" id="sum"><h4>總結<span class="min">${s['總結分鐘']} 分</span></h4><ul>${t['提問'].map((q) => `<li>${esc(q)}</li>`).join('')}</ul>
+      <p class="small"><b>Exit ticket：</b>${esc(t['Exit'])}</p><p class="small"><b>小組積分與預告：</b>${esc(t['預告'])}${next ? `　→ <a href="#/u/${id}/s/${next['節']}">第 ${next['節']} 節 ${esc(next['主題'])}</a>` : ''}</p></div></div>
+    ${peerCard(s)}
+    ${evalCard(id, L, s)}
     ${d ? `<div class="card"><h3>生活情境對話腳本</h3><p class="muted small">情境：${esc(d['生活情境'])}</p>${dlg}
       <h4>突發狀況</h4><ul>${d['突發狀況'].map((x) => `<li>${esc(x)}</li>`).join('')}</ul><h4>預期較不熟悉</h4><ul>${d['預期不熟悉'].map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-    <div class="card"><h3>學生評量（iPad）</h3><p>自評：${esc(ev['自評'].join('、') || '—')}　同儕觀察：${esc(ev['同儕'].join('、') || '—')}</p>
-      <div class="row"><input id="code" placeholder="班級代碼（選填，加進連結）" size="16" value="${esc(API.code())}"><button class="btn sm" id="copylink">複製學生評量連結</button>
-      <a class="btn sm ghost" href="#/eval/${id}/${s['節']}">預覽學生頁</a></div></div>
-    <div class="card"><h3>備課練習</h3><p class="muted small">到 Claude「雙語備課教練」專案貼上這句話就能開始：</p>
-      <div class="row"><code class="chip say code">開始第 ${s['節']} 節</code><button class="btn sm ghost" id="copycmd">複製</button><a class="btn sm ghost" href="#/practice">怎麼用</a></div></div>
+    <div class="card noprint"><h3>備課練習</h3><p class="muted small">到 Claude「雙語備課教練」專案貼上這句話就能開始：</p>
+      <div class="row"><code class="chip say code">${esc(cmd)}</code><button class="btn sm ghost" id="copycmd">複製</button><a class="btn sm ghost" href="#/practice">怎麼用</a></div></div>
     <div class="row noprint" style="justify-content:space-between">${prev ? `<a class="btn ghost" href="#/u/${id}/s/${prev['節']}">← 第 ${prev['節']} 節</a>` : '<span></span>'}
       ${next ? `<a class="btn ghost" href="#/u/${id}/s/${next['節']}">第 ${next['節']} 節 →</a>` : '<span></span>'}</div>`,
     after: () => {
@@ -138,7 +209,13 @@ Pages.session = async function (id, no) {
         const base = location.href.split('#')[0];
         copyText(`${base}#/eval/${id}/${s['節']}${code ? '?code=' + encodeURIComponent(code) : ''}`, '已複製連結，貼到 iPad 或做成 QR code');
       };
-      $('#copycmd').onclick = () => copyText(`開始第 ${s['節']} 節`);
+      $('#copycmd').onclick = () => copyText(cmd);
+      $$('[data-jump]').forEach((a) => { a.onclick = () => { const el = document.getElementById(a.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+      if ($('#printsheet')) $('#printsheet').onclick = () => {
+        const det = $('#peer details'); const was = det.open; det.open = true; document.body.classList.add('print-sheet');
+        const done = () => { document.body.classList.remove('print-sheet'); det.open = was; window.removeEventListener('afterprint', done); };
+        window.addEventListener('afterprint', done); window.print();
+      };
     }
   };
 };
@@ -147,12 +224,19 @@ Pages.session = async function (id, no) {
 Pages.assess = async function (id) {
   const { lesson: L } = await DATA.unit(id);
   const d = L['學生評量設計'] || {};
+  const S = L['節次'];
+  const per = (r) => r['各節等第'] ? `<details><summary class="small">各節的等第說明</summary><div class="scroll"><table class="mini"><thead><tr><th>節</th><th>優異</th><th>達成</th><th>努力中</th></tr></thead><tbody>${Object.entries(r['各節等第']).sort((a, b) => a[0] - b[0]).map(([n, g]) => `<tr><td>${n}</td><td>${esc(g['優異'])}</td><td>${esc(g['達成'])}</td><td>${esc(g['努力中'])}</td></tr>`).join('')}</tbody></table></div></details>` : '';
+  const used = (item) => S.filter((s) => (s['教師評量'] || []).includes(item) || (s['學生評量'] && s['學生評量']['自評'].includes(item))).map((s) => s['節']);
+  const overview = S.some((s) => s['同儕計分']) ? `<div class="card"><h3>各節評量一覽</h3><div class="scroll"><table class="mini"><thead><tr><th>節</th><th>主題</th><th>個人學科表現（同儕計分）</th><th>計分員</th><th>滿分</th><th>★★★ 門檻</th><th>iPad 自評</th></tr></thead><tbody>${S.map((s) => { const pc = s['同儕計分'] || {};
+    const top = (pc['星級'] || []).find((x) => x['星'] === 3);
+    return `<tr><td><a href="#/u/${id}/s/${s['節']}">${s['節']}</a></td><td>${esc(s['主題'])}</td><td>${esc(pc['對應評量項目'] || '—')}</td><td>${pc['配對'] ? '觀察員一對一' : pc['計分員人數'] ? '每輪 ' + pc['計分員人數'] + ' 位' : '—'}</td><td>${pc['滿分'] || '—'}</td><td>${top ? '≥ ' + top['門檻'] : '—'}</td><td>${esc(((s['學生評量'] || {})['自評'] || []).join('、'))}</td></tr>`; }).join('')}</tbody></table></div></div>` : '';
   return {
     html: `${unitHead(L)}${unitTabs(id, 'assess')}
+    ${overview}
     <div class="card"><h3>評量規準（三等第）</h3><div class="scroll"><table><thead><tr><th>項目</th><th>優異</th><th>達成</th><th>努力中</th></tr></thead><tbody>
-      ${L['評量規準'].map((r) => `<tr><td><b>${esc(r['項目'])}</b><div>${chips(r['對應學習表現'], 'code')}</div></td><td>${esc(r['等第']['優異'])}</td><td>${esc(r['等第']['達成'])}</td><td>${esc(r['等第']['努力中'])}</td></tr>`).join('')}</tbody></table></div></div>
+      ${L['評量規準'].map((r) => { const u = used(r['項目']); return `<tr><td><b>${esc(r['項目'])}</b><div>${chips(r['對應學習表現'], 'code')}</div>${u.length ? `<div class="small muted">第 ${u.length === S.length ? '1–' + S.length : u.join('、')} 節</div>` : ''}</td><td>${esc(r['等第']['優異'])}</td><td>${esc(r['等第']['達成'])}</td><td>${esc(r['等第']['努力中'])}${per(r)}</td></tr>`; }).join('')}</tbody></table></div></div>
     <div class="card"><h3>學生版（iPad）</h3><div class="scroll"><table><thead><tr><th>項目</th><th>自評題</th><th>同儕觀察</th></tr></thead><tbody>
-      ${L['評量規準'].map((r) => `<tr><td>${esc(r['項目'])}</td><td>${esc(r['學生自評']['中文'])}<div class="muted small">${esc(r['學生自評']['英文'])}</div></td><td>${esc(r['同儕觀察']['中文'])}<div class="muted small">${esc(r['同儕觀察']['英文'])}</div></td></tr>`).join('')}</tbody></table></div>
+      ${L['評量規準'].map((r) => `<tr><td>${esc(r['項目'])}</td><td>${esc(r['學生自評']['中文'])}<div class="muted small">${esc(r['學生自評']['英文'])}</div>${r['各節自評'] ? `<details><summary class="small">各節題目</summary><ul class="small">${Object.entries(r['各節自評']).sort((a, b) => a[0] - b[0]).map(([n, q]) => `<li>第 ${n} 節：${esc(q['中文'])} <span class="muted">${esc(q['英文'])}</span></li>`).join('')}</ul></details>` : ''}</td><td>${esc(r['同儕觀察']['中文'])}<div class="muted small">${esc(r['同儕觀察']['英文'])}</div></td></tr>`).join('')}</tbody></table></div>
       ${Object.entries(d).map(([k, v]) => `<p class="small"><b>${esc(k)}</b>：${esc(v)}</p>`).join('')}</div>
     <div class="card"><h3>評量方式</h3><ul>${L['評量方式'].map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`
   };
@@ -163,12 +247,12 @@ Pages.practice = async function () {
   const units = await DATA.units();
   const url = store.get('claude_url', '') || (window.APP_CONFIG && window.APP_CONFIG.CLAUDE_PROJECT_URL) || '';
   const rows = [];
-  for (const u of units) { const { lesson: L } = await DATA.unit(u.id); rows.push(`<div class="card"><b>${esc(L['單元名稱'])}</b><div class="row" style="margin-top:8px">${L['節次'].map((s) => `<button class="btn sm ghost cmd" data-c="開始第 ${s['節']} 節">第 ${s['節']} 節</button>`).join('')}</div></div>`); }
+  for (const u of units) { const { lesson: L } = await DATA.unit(u.id); rows.push(`<div class="card"><b>${esc(L['單元名稱'])}</b><div class="row" style="margin-top:8px">${L['節次'].map((s) => `<button class="btn sm ghost cmd" data-c="練習 ${esc(L['課程名稱'])} 第 ${s['節']} 節">第 ${s['節']} 節</button>`).join('')}</div></div>`); }
   return {
     html: `<h1>備課教練</h1><p class="muted">在 Claude 專案裡，和模擬學生（Amy、Ben、Chris、Dora）用雙語演練上課。你會說老師的話，教練扮演學生，並記下你不熟悉的內容。</p>
     <div class="row">${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">開啟備課教練專案</a>` : `<span class="notice warn">尚未設定專案網址，請到<a href="#/settings">設定</a>貼上。</span>`}</div>
     <h2>一次練習怎麼進行</h2>
-    <div class="card"><ol><li>開新對話，貼上下面的開始指令（例如「開始第 3 節」）。</li>
+    <div class="card"><ol><li>開新對話，貼上下面的開始指令（例如「練習 樂樂棒球 第 3 節」；指令裡有單元名稱，教練才知道是哪個單元）。</li>
       <li>依序進行 6 個回合：熱身 → 跟讀 → 情境對話 → 課堂模擬 → 突發狀況 → 回報。</li>
       <li>回報時教練會輸出一段 JSON，複製後到<a href="#/weak">不熟悉清單</a>按「匯入」。</li>
       <li>下次練習前，到不熟悉清單按「複製給教練」，貼在對話開頭，教練會先帶複習。</li></ol></div>

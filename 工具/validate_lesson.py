@@ -107,6 +107,7 @@ def validate(L):
                 scored = {b for r in rot for b in r.get("打者", [])}
                 if scored != set(range(1, n + 1)): E(f"{tag} 輪替沒有讓每位組員都被評到")
                 for r in rot:
+                    if pc.get("跨組"): continue   # 跨組觀察（如第十節分組賽）：計分員與打者來自不同隊，不檢查同組重疊
                     if len(r.get("計分員", [])) != pc.get("計分員人數"): E(f"{tag} 第{r.get('輪')}輪計分員人數不符")
                     if set(r.get("計分員", [])) & set(r.get("打者", [])): E(f"{tag} 第{r.get('輪')}輪計分員不可同時當打者")
         for a in L.get("評量規準", []):
