@@ -13,9 +13,20 @@ body { margin:0; font:16px/1.55 system-ui,-apple-system,"Noto Sans TC","Microsof
 header { background:var(--brand); color:#fff; padding:10px 16px; display:flex; align-items:baseline; gap:10px; }
 header b { font-size:1.15rem; } header span { opacity:.85; font-size:.85rem; }
 @media (prefers-color-scheme: dark) { header { color:#06201d; } }
-nav { display:flex; gap:4px; padding:8px 12px 0; background:var(--surface); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; overflow-x:auto; }
-nav button { flex:1; min-width:84px; padding:10px 8px; border:0; border-bottom:3px solid transparent; background:none; font:inherit; font-weight:700; color:var(--muted); cursor:pointer; }
-nav button.on { color:var(--brand); border-color:var(--brand); }
+nav { background:var(--surface); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+.gbar, .sbar { display:flex; gap:4px; padding:0 12px; overflow-x:auto; max-width:1200px; margin:0 auto; }
+.gbar button { flex:1; min-width:84px; padding:11px 8px; border:0; border-bottom:3px solid transparent; background:none; font:inherit; font-weight:800; color:var(--muted); cursor:pointer; }
+.gbar button.on { color:var(--brand); border-color:var(--brand); }
+.sbar { padding-top:6px; padding-bottom:6px; border-top:1px solid var(--line); } .sbar.solo { display:none; }
+.sbar button { padding:6px 14px; border:1px solid var(--line); border-radius:99px; background:none; font:inherit; font-size:.92rem; color:var(--muted); cursor:pointer; white-space:nowrap; }
+.sbar button.on { background:var(--brand); border-color:var(--brand); color:#fff; font-weight:700; } .sbar button[hidden] { display:none; }
+@media (prefers-color-scheme: dark) { .sbar button.on { color:#06201d; } }
+.todo { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); }
+.todo .card { margin:0; display:flex; flex-direction:column; gap:6px; border-left:6px solid var(--line); }
+.todo .card.ok { border-left-color:#2e9e6b; } .todo .card.part { border-left-color:#e0b100; } .todo .card.no { border-left-color:#d9534f; }
+.todo h3 { display:flex; justify-content:space-between; gap:8px; } .todo .btn { margin-top:auto; align-self:flex-start; }
+header a { margin-left:auto; color:inherit; font-size:.88rem; white-space:nowrap; } header b { white-space:nowrap; }
+@media (max-width:560px) { header span { display:none; } }
 main { max-width:1200px; margin:0 auto; padding:14px 14px 80px; }
 h2 { font-size:1.1rem; margin:20px 0 8px; } h3 { font-size:1rem; margin:0 0 6px; }
 .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; margin:0 0 12px; }
@@ -68,9 +79,17 @@ th.sortable { cursor:pointer; user-select:none; } th.sortable:hover { color:var(
 </style>
 </head>
 <body>
-<header><b>教師後台</b><span>雙語體育共學站 · 三年級甲班／乙班</span></header>
+<header><b>教師後台</b><span>雙語體育共學站 · 三年級甲班／乙班</span><a href="https://lamp4615-design.github.io/bilingual-pe-grade3/" target="_blank" rel="noopener">教案網站 ↗</a></header>
 <nav id="tabs">
-  <button data-t="rec">登記成績</button><button data-t="grade">課堂評分</button><button data-t="peer">同儕計分</button><button data-t="jrn">教學紀錄</button><button data-t="view">成績總覽</button><button data-t="stu">個人表現</button><button data-t="evt">運動會選手</button><button data-t="grp">分組</button><button data-t="ros">名單</button>
+  <div class="gbar">
+    <button data-g="today">今天</button><button data-g="class">雙語課堂</button><button data-g="pe">體育成績</button><button data-g="set">分組名單</button>
+  </div>
+  <div class="sbar">
+    <button data-t="today">今天</button>
+    <button data-t="peer">同儕計分</button><button data-t="grade">課堂評分</button><button data-t="jrn">教學紀錄</button>
+    <button data-t="rec">登記成績</button><button data-t="view">成績總覽</button><button data-t="stu">個人表現</button><button data-t="evt">運動會選手</button>
+    <button data-t="grp">分組</button><button data-t="ros">名單</button>
+  </div>
 </nav>
 <main id="main"><p class="muted">載入中…</p></main>
 <div id="toast"></div>
@@ -93,7 +112,8 @@ const SITE = 'https://lamp4615-design.github.io/bilingual-pe-grade3/';  // 教�
 const GRADE_LABEL = { 0: '—', 1: '努力中', 2: '達成', 3: '優異' };
 // 回網站看這一節的教案（分頁 v：flow 上課流程、assess 評量）
 const siteLink = (uid, sec, v) => '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(SITE + '#/u/' + uid + '/s/' + sec + '?v=' + (v || 'assess')) + '">看第 ' + sec + ' 節教案 ↗</a>';
-const S = { roster: [], classes: [], scores: {}, groupings: null, tab: 'rec',
+const S = { roster: [], classes: [], scores: {}, groupings: null, tab: 'today',
+  ctx: { uid: '', sec: null, cls: '' },          // 「今天」與三個課堂分頁共用的單元、節次、班級
   rec: { cls: '', item: '100公尺跑', date: '', trial: 1 },
   view: { cls: '全部', item: '100公尺跑', date: '' },
   stu: { cls: '全部', basis: 'latest', scope: 'class', sex: '全部', sk: 'no', sd: 1, sel: null, unit: null },
@@ -133,12 +153,98 @@ function bestMap(rows, it) {
 }
 
 /* ===== 分頁切換 ===== */
-function go(t) {
-  S.tab = t;
-  $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
-  ({ rec: viewRec, grade: viewGrade, peer: viewPeer, jrn: viewJournal, view: viewScores, stu: viewStudents, evt: viewEvents, grp: viewGroups, ros: viewRoster })[t]().catch((e) => { $('#main').innerHTML = '<div class="notice">讀取失敗：' + esc(e.message) + '</div>'; });
+const GROUPS = { today: ['today'], class: ['peer', 'grade', 'jrn'], pe: ['rec', 'view', 'stu', 'evt'], set: ['grp', 'ros'] };
+const COURSE = { grade: 'grade', peer: 'peer', jrn: 'jrn' };
+const groupOf = (t) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t));
+const remember = (uid, sec, cls) => { S.ctx = { uid, sec, cls }; };
+// 換到課堂分頁時，帶著剛剛看的單元、節次、班級過去（不用重選）
+function useCtx(t) {
+  const c = S.ctx, x = S[COURSE[t]]; if (!x || !c.uid) return;
+  if (t === 'jrn' && (x.uid !== c.uid || x.sec !== c.sec || x.cls !== c.cls)) { x.date = null; x.mode = 'edit'; }
+  x.uid = c.uid; x.sec = c.sec; x.cls = c.cls;
 }
-$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.t); };
+function go(t) {
+  S.tab = t; const g = groupOf(t);
+  $$('#tabs [data-g]').forEach((b) => b.classList.toggle('on', b.dataset.g === g));
+  $$('#tabs [data-t]').forEach((b) => { b.classList.toggle('on', b.dataset.t === t); b.hidden = !GROUPS[g].includes(b.dataset.t); });
+  $('.sbar').classList.toggle('solo', GROUPS[g].length === 1);
+  ({ today: viewToday, rec: viewRec, grade: viewGrade, peer: viewPeer, jrn: viewJournal, view: viewScores, stu: viewStudents, evt: viewEvents, grp: viewGroups, ros: viewRoster })[t]().catch((e) => { $('#main').innerHTML = '<div class="notice">讀取失敗：' + esc(e.message) + '</div>'; });
+}
+$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t || GROUPS[b.dataset.g][0]; useCtx(t); go(t); };
+
+/* ===== 今天：選班級與節次，一眼看到這一節還有什麼沒做 ===== */
+// 依分組與輪替，這一節應該收到哪些他評（和學生 iPad 的順序相同）
+function expectedTurns(pc, memb) {
+  const out = [], seat = (g, k) => (memb[g] || {})[k];
+  Object.keys(memb).sort().forEach((g) => { const og = pc['配對'] ? (pc['觀察隊'] || {})[g] : g;
+    pc['輪替'].forEach((rd) => {
+      const add = (sk, bk) => { const sn = seat(og, sk), bn = seat(g, bk); if (sn && bn && sn !== bn) out.push({ g, rd: rd['輪'], sk, bk, sn, bn }); };
+      if (pc['配對']) rd['打者'].forEach((bk, i) => add(rd['計分員'][i], bk)); else rd['打者'].forEach((bk) => rd['計分員'].forEach((sk) => add(sk, bk)));
+    });
+  });
+  return out;
+}
+function coverage(pc, memb, rows) {
+  const got = new Set(rows.map((r) => r['組別'] + '|' + r['輪'] + '|' + (pc['配對'] ? '' : r['計分員座號']) + '|' + r['打者座號']));
+  const all = expectedTurns(pc, memb), has = (t) => got.has(t.g + '|' + t.rd + '|' + (pc['配對'] ? '' : t.sn) + '|' + t.bn);
+  const by = {}; all.forEach((t) => { const x = (by[t.g] = by[t.g] || { n: 0, done: 0, miss: [] }); x.n++; if (has(t)) x.done++; else x.miss.push(t); });
+  return { by, total: all.length, done: all.filter(has).length };
+}
+const membOf = (list) => { const m = {}; list.forEach((r) => { (m[r['組別']] = m[r['組別']] || {})[r['組內編號']] = r['座號']; }); return m; };
+async function viewToday() {
+  const c = S.ctx; c.cls = S.classes.includes(c.cls) ? c.cls : S.classes[0];
+  let us, L;
+  try {
+    us = await unitList();
+    if (!us.some((u) => u.id === c.uid)) { const withPeer = await peerUnits(); c.uid = (withPeer[0] ? withPeer[0].u : us[us.length - 1]).id; c.sec = null; }
+    L = await lessonData(c.uid);
+  } catch (e) { $('#main').innerHTML = '<div class="notice">讀不到教案資料（' + esc(e.message) + '）。請確認網站可以開啟。</div>'; return; }
+  const unit = L['課程名稱'], cls = c.cls, secs = L['節次'];
+  const all = await journalsOf(unit, cls, true), last = all[all.length - 1];
+  let why = '';
+  if (!secs.some((x) => x['節'] === c.sec)) {
+    const nx = last && secs.find((x) => x['節'] > last['節']);
+    c.sec = !last ? secs[0]['節'] : last['進度'] !== '已完成' ? last['節'] : (nx || { '節': last['節'] })['節'];
+    why = !last ? '還沒有教學紀錄，從第一節開始' : '上次：第 ' + last['節'] + ' 節（' + last['日期'] + '，' + last['進度'] + '）';
+  }
+  const sess = secs.find((x) => x['節'] === c.sec), pc = sess['同儕計分'], roster = clsRoster(cls);
+  delete S.assess[cls];
+  const [ug, rows, tg] = await Promise.all([
+    pc ? run('tc_getUnitGroups', { '單元': unit, '班級': cls }) : [], pc ? run('tc_getPeerScores', { '單元': unit, '節': c.sec, '班級': cls }) : [],
+    run('tc_getTeacherGrades', { '單元': unit, '節': c.sec, '班級': cls }), assessOf(cls)]);
+  if (S.tab !== 'today') return;
+  const card = (state, title, tag, body, btn) => '<div class="card ' + state + '"><h3><span>' + title + '</span><span class="tag ' + (state === 'ok' ? 'good' : state ? 'warn' : '') + '">' + tag + '</span></h3><div class="small">' + body + '</div>' + btn + '</div>';
+  const goBtn = (t, label, main) => '<button class="btn sm' + (main ? '' : ' ghost') + '" data-goto="' + t + '">' + label + '</button>';
+  const cards = [];
+  if (pc) {
+    const memb = membOf(ug), cv = coverage(pc, memb, rows), R = peerResults(rows, pc, sess['小組得分']);
+    if (!ug.length) cards.push(card('no', '① 學生他評', '先設組員', '這一班還沒有「組員設定」，iPad 不能評分。整個單元設一次就好。', goBtn('peer', '去設定組員', true)));
+    else cards.push(card(!rows.length ? '' : cv.done >= cv.total ? 'ok' : 'part', '① 學生他評', !rows.length ? '還沒有' : cv.done >= cv.total ? '收齊了' : '收到一部分',
+      '收到 <b>' + cv.done + '／' + cv.total + '</b> 筆　' + Object.keys(cv.by).map((g) => g + ' 組 ' + cv.by[g].done + '／' + cv.by[g].n).join('、') + (R.flags.length ? '<br><b style="color:var(--bad)">需要查核 ' + R.flags.length + ' 筆</b>（兩人分數差太多）' : ''),
+      goBtn('peer', '看他評結果', rows.length > 0)));
+  }
+  const graded = new Set(tg.filter((r) => Number(r['等第']) > 0).map((r) => Number(r['座號']))).size;
+  cards.push(card(!graded ? '' : graded >= roster.length ? 'ok' : 'part', (pc ? '② ' : '① ') + '課堂評分', !graded ? '還沒有' : graded >= roster.length ? '完成' : '未完成',
+    '已評 <b>' + graded + '／' + roster.length + '</b> 位', goBtn('grade', '去評分', true)));
+  const jr = all.filter((r) => r['節'] === c.sec), j = jr[jr.length - 1];
+  cards.push(card(!j ? '' : j['進度'] === '已完成' ? 'ok' : 'part', (pc ? '③ ' : '② ') + '教學紀錄', j ? esc(j['進度']) : '還沒寫',
+    j ? esc(j['日期']) + (j['未完成'] ? '<br>沒教完：' + esc(j['未完成']) : '') : '寫「進度」和「下次複習」，網站首頁就會建議下一節。', goBtn('jrn', j ? '看紀錄' : '寫紀錄', !j)));
+  const selfN = new Set((S.assessRaw[cls] || []).filter((r) => r[1] === unit && Number(r[2]) === c.sec && r[3] === '自評').map((r) => r[4])).size;
+  const prev = all.filter((r) => r['節'] < c.sec), p = prev[prev.length - 1];
+  $('#main').innerHTML = '<div class="card"><div class="row"><div class="f"><label>班級</label><select id="tc">' + optList(S.classes, cls) + '</select></div>' +
+    '<div class="f"><label>單元</label><select id="tu">' + us.map((u) => '<option value="' + esc(u.id) + '"' + (u.id === c.uid ? ' selected' : '') + '>' + esc(u.title) + '</option>').join('') + '</select></div>' +
+    '<div class="f" style="flex:1;min-width:14em"><label>節次</label><select id="ts">' + secs.map((x) => '<option value="' + x['節'] + '"' + (x['節'] === c.sec ? ' selected' : '') + '>第 ' + x['節'] + ' 節　' + esc(x['主題']) + (all.some((r) => r['節'] === x['節']) ? '　✓' : '') + '</option>').join('') + '</select></div></div>' +
+    (why ? '<p class="small muted" style="margin:6px 0 0">' + esc(why) + '</p>' : '') +
+    '<div class="row" style="margin-top:10px">' + siteLink(c.uid, c.sec, 'flow') + '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(SITE + '#/eval/' + c.uid + '/' + c.sec) + '">預覽學生 iPad 頁 ↗</a></div></div>' +
+    (p && p['下次複習'] ? '<div class="notice small"><b>上次記下要複習</b>（第 ' + p['節'] + ' 節）：' + esc(p['下次複習']) + '</div>' : '') +
+    '<h2>第 ' + c.sec + ' 節的待辦（' + esc(cls) + '）</h2><div class="todo">' + cards.join('') + '</div>' +
+    '<p class="small muted" style="margin-top:10px">學生自評（不算分數）：' + (selfN ? selfN + ' 位已送出' : '還沒有') + '　<button class="btn sm ghost" id="trf">重新整理</button></p>';
+  $('#tc').onchange = (e) => { c.cls = e.target.value; c.sec = null; viewToday(); };
+  $('#tu').onchange = (e) => { c.uid = e.target.value; c.sec = null; viewToday(); };
+  $('#ts').onchange = (e) => { c.sec = Number(e.target.value); viewToday(); };
+  $('#trf').onclick = () => viewToday();
+  $$('[data-goto]').forEach((b) => { b.onclick = () => { useCtx(b.dataset.goto); go(b.dataset.goto); }; });
+}
 
 /* ===== 1. 登記成績 ===== */
 async function viewRec() {
@@ -203,7 +309,7 @@ async function viewGrade() {
   // 評量項目：優先用該節的「教師評量」，沒有就用學生自評＋同儕的項目，再沒有就用全部評量規準
   const ev = sess['學生評量'] || {}; const names = (sess['教師評量'] && sess['教師評量'].length) ? sess['教師評量'] : Array.from(new Set((ev['自評'] || []).concat(ev['同儕'] || []))); const items = names.length ? names : L['評量規準'].map((r) => r['項目']);
   const rub = {}; L['評量規準'].forEach((r) => { rub[r['項目']] = (r['各節等第'] && r['各節等第'][String(Gd.sec)]) || r['等第'] || {}; });
-  const unit = L['課程名稱']; Gd.rows = await run('tc_getTeacherGrades', { '單元': unit, '節': Gd.sec, '班級': Gd.cls });
+  const unit = L['課程名稱']; remember(Gd.uid, Gd.sec, Gd.cls); Gd.rows = await run('tc_getTeacherGrades', { '單元': unit, '節': Gd.sec, '班級': Gd.cls });
   const cur = {}, note = {}; Gd.rows.forEach((r) => { if (r['項目'] === '備註') note[r['座號']] = r['備註']; else cur[r['座號'] + '|' + r['項目']] = Number(r['等第']); });
   $('#main').innerHTML = '<div class="card"><div class="row"><div class="f"><label>單元</label><select id="gu">' + us.map((u) => '<option value="' + esc(u.id) + '"' + (u.id === Gd.uid ? ' selected' : '') + '>' + esc(u.title) + '</option>').join('') + '</select></div>' +
     '<div class="f"><label>班級</label><select id="gc">' + optList(S.classes, Gd.cls) + '</select></div>' +
@@ -211,6 +317,8 @@ async function viewGrade() {
     '<div class="row" style="justify-content:flex-end;margin-top:6px">' + siteLink(Gd.uid, Gd.sec, 'assess') + '</div>' +
     '<p class="small muted">單元：' + esc(L['單元名稱']) + '。逐人選三等第（努力中／達成／優異），選「—」就是清除。這是老師的形成性觀察，不是成績。</p>' +
     '<details class="small" style="margin:6px 0"><summary>本節評量規準（三等第說明）</summary>' + items.map((n) => { const g = rub[n] || {}; return '<p><b>' + esc(n) + '</b>　優異：' + esc(g['優異'] || '—') + '　／ 達成：' + esc(g['達成'] || '—') + '　／ 努力中：' + esc(g['努力中'] || '—') + '</p>'; }).join('') + '</details>' +
+    '<div class="row" style="margin:6px 0">' + (sess['同儕計分'] ? '<button class="btn sm" id="gpeer">帶入學生他評的等第（' + esc(sess['同儕計分']['對應評量項目']) + '）</button>' : '') +
+    '<button class="btn sm ghost" id="gfill">空白的全部填「達成」</button><span class="small muted">先全部填好，再改特別好或需要協助的同學，最後按儲存。</span></div>' +
     '<div class="scroll"><table><thead><tr><th>座號</th>' + items.map((n) => '<th>' + esc(n) + '</th>').join('') + '<th>備註</th></tr></thead><tbody>' + clsRoster(Gd.cls).map((r) =>
       '<tr><td>' + r['座號'] + (r['暱稱'] ? ' <span class="small muted">' + esc(r['暱稱']) + '</span>' : '') + '</td>' + items.map((n) => '<td><select class="gg" data-no="' + r['座號'] + '" data-it="' + esc(n) + '">' + [0, 1, 2, 3].map((g) => '<option value="' + g + '"' + ((cur[r['座號'] + '|' + n] || 0) === g ? ' selected' : '') + '>' + GRADE_LABEL[g] + '</option>').join('') + '</select></td>').join('') +
       '<td><input class="gn" data-no="' + r['座號'] + '" value="' + esc(note[r['座號']] || '') + '" size="14" maxlength="200"></td></tr>').join('') + '</tbody></table></div>' +
@@ -218,6 +326,15 @@ async function viewGrade() {
   $('#gu').onchange = (e) => { Gd.uid = e.target.value; Gd.sec = null; viewGrade(); };
   $('#gc').onchange = (e) => { Gd.cls = e.target.value; viewGrade(); };
   $('#gs').onchange = (e) => { Gd.sec = Number(e.target.value); viewGrade(); };
+  $('#gfill').onclick = () => { let n = 0; $$('.gg').forEach((x) => { if (x.value === '0') { x.value = '2'; n++; } }); $('#gm').textContent = n ? '已填 ' + n + ' 格，還沒儲存' : '沒有空白的格子'; };
+  if ($('#gpeer')) $('#gpeer').onclick = async () => {
+    const pc = sess['同儕計分'];
+    try {
+      const R = peerResults(await run('tc_getPeerScores', { '單元': unit, '節': Gd.sec, '班級': Gd.cls }), pc, sess['小組得分']);
+      let n = 0; $$('.gg').forEach((x) => { const r = R.res[x.dataset.no]; if (r && x.dataset.it === pc['對應評量項目']) { x.value = String(GRADE_NUM[r.grade] || 0); n++; } });
+      $('#gm').textContent = n ? '已帶入 ' + n + ' 位' + (R.flags.length ? '（有 ' + R.flags.length + ' 筆分數差太多，建議先到同儕計分查核）' : '') + '，還沒儲存' : '這一節還沒有他評分數';
+    } catch (e) { toast('失敗：' + e.message); }
+  };
   $('#gsv').onclick = async () => {
     const records = []; $$('.gg').forEach((x) => { const g = Number(x.value); if (g !== (cur[x.dataset.no + '|' + x.dataset.it] || 0)) records.push({ 座號: x.dataset.no, 項目: x.dataset.it, 等第: g, 備註: '' }); });
     $$('.gn').forEach((x) => { if (x.value.trim() !== (note[x.dataset.no] || '')) records.push({ 座號: x.dataset.no, 項目: '備註', 等第: 0, 備註: x.value.trim() }); });
@@ -256,7 +373,7 @@ async function viewJournal() {
   try { us = await unitList(); if (!J.uid || !us.some((u) => u.id === J.uid)) { J.uid = us[0].id; J.sec = null; J.date = null; } L = await lessonData(J.uid); }
   catch (e) { $('#main').innerHTML = '<div class="notice">讀不到教案資料（' + esc(e.message) + '）。請確認網站可以開啟。</div>'; return; }
   const unit = L['課程名稱'], all = await journalsOf(unit, J.cls);
-  const sess = L['節次'].find((x) => x['節'] === J.sec) || L['節次'][0]; J.sec = sess['節'];
+  const sess = L['節次'].find((x) => x['節'] === J.sec) || L['節次'][0]; J.sec = sess['節']; remember(J.uid, J.sec, J.cls);
   const head = '<div class="card noprint"><div class="row"><div class="f"><label>單元</label><select id="ju">' + us.map((u) => '<option value="' + esc(u.id) + '"' + (u.id === J.uid ? ' selected' : '') + '>' + esc(u.title) + '</option>').join('') + '</select></div>' +
     '<div class="f"><label>班級</label><select id="jc">' + optList(S.classes, J.cls) + '</select></div>' +
     (J.mode === 'edit' ? '<div class="f"><label>節次</label><select id="js">' + L['節次'].map((x) => '<option value="' + x['節'] + '"' + (x['節'] === J.sec ? ' selected' : '') + '>第 ' + x['節'] + ' 節　' + esc(x['主題']) + '</option>').join('') + '</select></div>' : '') +
@@ -282,12 +399,14 @@ async function viewJournal() {
   $('#main').innerHTML = head +
     (prev && (prev['要調整'] || prev['下次複習']) ? '<div class="notice small"><b>上次（第 ' + prev['節'] + ' 節，' + esc(prev['日期']) + '）的紀錄</b>' + (prev['要調整'] ? '<br>要調整：' + esc(prev['要調整']) : '') + (prev['下次複習'] ? '<br>下次複習：' + esc(prev['下次複習']) : '') + '<br><span class="muted">這節有沒有做到？可以寫在下面的「做得好」或「要調整」。</span></div>' : '') +
     '<div class="row" style="justify-content:flex-end;margin:-4px 0 10px">' + siteLink(J.uid, J.sec, 'flow') + '</div>' +
-    '<div class="card"><h3>本節數據（課堂 iPad 與課堂評分）</h3><div id="jdata" class="small muted">載入中…</div></div>' +
     '<div class="card"><div class="row"><div class="f"><label>上課日期</label><input type="date" id="jdt" value="' + esc(J.date) + '"></div>' +
     '<div class="f"><label>進度</label><select id="jp">' + optList(PROG, rec['進度'] || '已完成') + '</select></div>' +
     '<div class="f" style="flex:1;min-width:14em"><label>沒教完的部分（部分完成／延後時填；會顯示在網站首頁）</label><input id="jpu" maxlength="500" value="' + esc(rec['未完成'] || '') + '"></div></div>' +
     (mineS.length > 1 ? '<p class="small muted" style="margin:6px 0 0">這一節有 ' + mineS.length + ' 天的紀錄：' + mineS.map((r) => '<a href="#" class="jday" data-d="' + esc(r['日期']) + '">' + esc(r['日期']) + '</a>').join('、') + '</p>' : '') +
-    (rec['更新時間'] ? '<p class="small muted" style="margin:6px 0 0">已存過（' + esc(rec['更新時間']) + '），修改後再儲存會覆蓋。</p>' : '<p class="small muted" style="margin:6px 0 0">這一天這一節還沒有紀錄。</p>') + '</div>' +
+    (rec['更新時間'] ? '<p class="small muted" style="margin:6px 0 0">已存過（' + esc(rec['更新時間']) + '），修改後再儲存會覆蓋。</p>' : '<p class="small muted" style="margin:6px 0 0">這一天這一節還沒有紀錄。</p>') + '<div class="f" style="margin-top:10px"><label>下次複習（口令、動作或規則；會顯示在網站首頁）</label><input id="jrev" maxlength="500" value="' + esc(rec['下次複習'] || '') + '"></div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" id="jsv">儲存</button>' + (rec['更新時間'] ? '<button class="btn sm danger" id="jdel">刪除這筆</button>' : '') + '<span class="small muted">只填這一塊也能存；觀察與省思可以之後再補。</span></div></div>' +
+    '<div class="card"><h3>本節數據（課堂 iPad 與課堂評分）</h3><div id="jdata" class="small muted">載入中…</div></div>' +
+    '<details id="jmore"' + (['班級經營', '教學內容', '教學技巧', '參與度', '回饋', '專注度', '英語比例', '學生說出', '中文輔助', '做得好', '要調整', '個別觀察'].some((k) => rec[k]) ? ' open' : '') + '><summary style="margin:4px 0 10px">詳細觀察與省思（行動研究用，可不填）</summary>' +
     '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">' +
     '<div class="card"><h3>教師自我觀察</h3>' + JDIMS.filter((d) => d.who === '教師').map(dimRow).join('') + '</div>' +
     '<div class="card"><h3>學生課堂反應</h3>' + JDIMS.filter((d) => d.who === '學生').map(dimRow).join('') + '</div></div>' +
@@ -300,14 +419,14 @@ async function viewJournal() {
     '<p class="small muted" style="margin:6px 0 0">記下特別的表現或需要關注的同學（只存座號，不存姓名）。</p></div>' +
     '<div class="card"><h3>省思</h3><div class="f"><label>做得好（保留下來）</label><textarea id="jgood" rows="3" maxlength="1000">' + esc(rec['做得好'] || '') + '</textarea></div>' +
     '<div class="f" style="margin-top:8px"><label>要調整（下次怎麼改）</label><textarea id="jfix" rows="3" maxlength="1000">' + esc(rec['要調整'] || '') + '</textarea></div>' +
-    '<div class="f" style="margin-top:8px"><label>下次複習（口令、動作或規則；會顯示在網站首頁）</label><input id="jrev" maxlength="500" value="' + esc(rec['下次複習'] || '') + '"></div>' +
-    '<div class="row" style="margin-top:12px"><button class="btn" id="jsv">儲存</button>' + (rec['更新時間'] ? '<button class="btn sm danger" id="jdel">刪除這筆</button>' : '') + '</div></div>';
+    '<div class="row" style="margin-top:12px"><button class="btn" id="jsv2">儲存</button></div></div>' + '</details>';
   bindHead();
   $('#jdt').onchange = (e) => { J.date = e.target.value; viewJournal(); };
   $$('.jday').forEach((a) => { a.onclick = (e) => { e.preventDefault(); J.date = a.dataset.d; viewJournal(); }; });
   $('#jsay').onclick = (e) => { const b = e.target.closest('.jsy'); if (!b) return; const nx = { '': '✓', '✓': '△', '△': '' }[b.dataset.v]; b.dataset.v = nx; b.querySelector('b').textContent = nx; b.title = SAID[nx]; };
   $('#joadd').onclick = () => { $('#jobs').insertAdjacentHTML('beforeend', obsRow({})); };
   $('#jobs').onclick = (e) => { const x = e.target.closest('.jox'); if (x) x.closest('.jo').remove(); };
+  $('#jsv2').onclick = () => $('#jsv').click();
   $('#jsv').onclick = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test($('#jdt').value)) return toast('請選上課日期');
     const p = { '單元': unit, '節': J.sec, '班級': J.cls, '日期': $('#jdt').value, '進度': $('#jp').value, '未完成': $('#jpu').value.trim(),
@@ -409,7 +528,8 @@ async function viewPeer() {
   const pc = sess['同儕計分'], per = pc['每組人數'], roster = clsRoster(P.cls);
   const labels = Array.from({ length: Math.max(1, Math.ceil(roster.length / per)) }, (_, i) => GL(i)); if (!labels.includes(P.grp)) P.grp = labels[0];
   const [ug, rows] = await Promise.all([run('tc_getUnitGroups', { '單元': unit, '班級': P.cls }), run('tc_getPeerScores', { '單元': unit, '節': P.sec, '班級': P.cls })]);
-  P.memb = {}; ug.forEach((r) => { (P.memb[r['組別']] = P.memb[r['組別']] || {})[r['組內編號']] = r['座號']; }); P.rows = rows;
+  P.memb = membOf(ug); P.rows = rows; remember(P.uid, P.sec, P.cls);
+  const cv = coverage(pc, P.memb, rows), editKey = [P.uid, P.sec, P.cls].join('|');
   const seatOf = (g, k) => (P.memb[g] || {})[k];
   const nick = (no) => { const r = roster.find((x) => Number(x['座號']) === Number(no)); return no + (r && r['暱稱'] ? ' ' + esc(r['暱稱']) : ''); };
   const R = peerResults(rows, pc, sess['小組得分']);
@@ -419,6 +539,7 @@ async function viewPeer() {
     '<div class="f"><label>班級</label><select id="pc">' + optList(S.classes, P.cls) + '</select></div></div>' +
     '<div class="row" style="justify-content:flex-end;margin-top:6px">' + siteLink(P.uid, P.sec, 'assess') + '</div>' +
     '<p class="small muted">' + esc(pc['方式']) + '。每次最高 ' + pc['滿分'] + ' 分；星級：' + pc['星級'].map((x) => '★'.repeat(x['星']) + ' ' + esc(x['稱號']) + (x['門檻'] ? '（平均 ≥ ' + x['門檻'] + '）' : '')).join('、') + '。</p></div>';
+  const hSel = h; h = '';
   // 2. 組員設定
   const opts = (cur) => '<option value="">—</option>' + roster.map((r) => '<option value="' + r['座號'] + '"' + (Number(cur) === Number(r['座號']) ? ' selected' : '') + '>' + nick(r['座號']) + '</option>').join('');
   const assigned = labels.some((g) => Object.keys(P.memb[g] || {}).length);
@@ -426,10 +547,12 @@ async function viewPeer() {
     '<p class="small muted">計分表用「組內編號 1–' + per + '」。這裡設定每組的 1–' + per + ' 號是哪位同學；整個單元共用，換節次不必重設。可先到「分組」分頁產生分組，再依結果填入。</p>' +
     labels.map((g) => '<div class="row" style="margin:4px 0"><b style="width:3em">' + g + ' 組</b>' + Array.from({ length: per }, (_, i) => '<label class="small">' + (i + 1) + ' 號<select class="pm" data-g="' + g + '" data-k="' + (i + 1) + '">' + opts(seatOf(g, i + 1)) + '</select></label>').join('') + '</div>').join('') +
     '<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="pauto">依座號順序填入</button><button class="btn sm" id="pmsv">儲存組員</button></div></details>';
+  const hMem = h; h = '';
   // 3. 輸入計分表
   const mine = rows.filter((r) => r['組別'] === P.grp), old = {}; mine.forEach((r) => { old[r['輪'] + '|' + r['計分員座號'] + '|' + r['打者座號']] = r; });
   const ready = Object.keys(P.memb[P.grp] || {}).length > 0;
-  h += '<div class="card"><h3>各輪計分紀錄</h3><p class="small muted">學生在 iPad 評的分數會直接出現在這裡，不用再輸入。用紙本時，在這裡補登；也可以直接改分數再儲存。</p><div class="row"><div class="f"><label>' + (pc['配對'] ? '進攻隊' : '組別') + '</label><select id="pg">' + optList(labels, P.grp) + '</select></div>' +
+  const editOpen = P.editKey === editKey ? P.editOpen : !rows.length;       // 已有 iPad 分數時先收起來
+  h += '<details class="card" id="pedit"' + (editOpen ? ' open' : '') + '><summary><b>各輪計分紀錄（查看、修改、紙本補登）</b></summary><p class="small muted">學生在 iPad 評的分數會直接出現在這裡，不用再輸入。用紙本時，在這裡補登；也可以直接改分數再儲存。</p><div class="row"><div class="f"><label>' + (pc['配對'] ? '進攻隊' : '組別') + '</label><select id="pg">' + optList(labels, P.grp) + '</select></div>' +
     '<div class="f"><label>輸入方式</label><select id="pmode"><option value="item"' + (P.mode === 'item' ? ' selected' : '') + '>逐項輸入（和計分表欄位相同）</option><option value="tot"' + (P.mode === 'tot' ? ' selected' : '') + '>只輸入本次得分</option></select></div><div class="f" style="justify-content:flex-end"><button class="btn sm ghost" id="pref">重新整理（收 iPad 新分數）</button></div></div>';
   if (!ready) h += '<div class="notice">請先在上方「組員設定」指定 ' + P.grp + ' 組的組內編號。</div>';
   else {
@@ -459,17 +582,23 @@ async function viewPeer() {
         '</tbody></table></div></div>'; }).join('');
     h += '<div class="row"><button class="btn" id="psv">儲存 ' + P.grp + ' 組計分</button><span class="small muted">重存會覆蓋這一組這一節的紀錄。</span></div>';
   }
-  h += '</div>';
+  h += '</details>';
+  const hEnt = h; h = '';
   // 4. 結果
   const nos = Object.keys(R.res).map(Number).sort((a, b) => a - b);
-  h += '<div class="card"><h3>結果（第 ' + P.sec + ' 節・' + esc(P.cls) + '）</h3>' + (nos.length ? '' : '<p class="muted">還沒有計分紀錄。</p>') +
+  const miss = Object.keys(cv.by).map((g) => { const x = cv.by[g];
+    return '<div class="small"><b>' + g + ' 組</b>　收到 ' + x.done + '／' + x.n + (x.done >= x.n ? ' <span class="tag good">收齊</span>' : x.done ? '<details style="display:inline-block;margin-left:8px"><summary>還缺 ' + x.miss.length + ' 筆</summary>' + x.miss.map((t) => '第 ' + t.rd + ' 輪：' + (pc['配對'] ? '觀察員 ' + t.sk + ' 號' : t.sk + ' 號') + ' 評 ' + t.bk + ' 號').join('<br>') + '</details>' : '') + '</div>'; }).join('');
+  h += '<div class="card"><h3>結果（第 ' + P.sec + ' 節・' + esc(P.cls) + '）</h3>' + (nos.length ? '' : '<p class="muted">還沒有計分紀錄。</p>') + miss +
     labels.filter((g) => nos.some((n) => R.res[n].grp === g)).map((g) => { const G = R.groups[g];
       return '<h4>' + g + ' 組　<span class="small">小組得分 ' + (G ? G.sum.toFixed(1) + ' / ' + G.max + '（' + G.pct.toFixed(0) + '%）→ <b>' + esc(G.grade) + '</b>　已記錄 ' + G.n + ' 次打擊' : '—') + '</span></h4>' +
         '<div class="scroll"><table><thead><tr><th>座號</th><th>筆數</th><th>平均</th><th>星級</th><th>稱號</th><th>等第（' + esc(pc['對應評量項目']) + '）</th></tr></thead><tbody>' +
         nos.filter((n) => R.res[n].grp === g).map((n) => { const x = R.res[n]; return '<tr><td>' + nick(n) + '</td><td>' + x.n + '</td><td>' + x.avg.toFixed(2) + '</td><td>' + '★'.repeat(x.star) + '☆'.repeat(3 - x.star) + '</td><td>' + esc(x.title) + '</td><td><b>' + esc(x.grade) + '</b></td></tr>'; }).join('') + '</tbody></table></div>'; }).join('') +
     (R.flags.length ? '<div class="notice"><b>需要查核（差距 ≥ ' + (pc['查核差距'] || 2) + ' 分）</b><ul>' + R.flags.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul></div>' : (nos.length ? '<p class="small muted">沒有需要查核的紀錄。</p>' : '')) +
     (nos.length ? '<div class="row"><button class="btn sm" id="pto">把等第帶入課堂評分（' + esc(pc['對應評量項目']) + '）</button><button class="btn sm ghost" id="pcsv">下載 CSV</button></div>' : '') + '</div>';
+  const hRes = h;
+  h = hSel + (assigned ? hRes + hEnt + hMem : hMem + hRes + hEnt);
   $('#main').innerHTML = h;
+  $('#pedit').ontoggle = () => { P.editKey = editKey; P.editOpen = $('#pedit').open; };
   // 事件
   $('#pu').onchange = (e) => { P.uid = e.target.value; P.sec = null; viewPeer(); };
   $('#ps').onchange = (e) => { P.sec = Number(e.target.value); viewPeer(); };
@@ -1076,7 +1205,8 @@ Promise.all([run('tc_init'), urlParams()]).then(([d, q]) => {
   if (q.unit) { S.grade.uid = q.unit; S.peer.uid = q.unit; S.jrn.uid = q.unit; }
   if (sec) { S.grade.sec = sec; S.peer.sec = sec; S.jrn.sec = sec; S.jrn.date = null; S.jrn.mode = 'edit'; }
   if (cls) { S.grade.cls = cls; S.peer.cls = cls; S.jrn.cls = cls; S.rec.cls = cls; }
-  go(['rec', 'grade', 'peer', 'jrn', 'view', 'stu', 'evt', 'grp', 'ros'].includes(q.tab) ? q.tab : 'rec');
+  S.ctx = { uid: q.unit || '', sec, cls: cls || S.classes[0] };
+  go(['today', 'rec', 'grade', 'peer', 'jrn', 'view', 'stu', 'evt', 'grp', 'ros'].includes(q.tab) ? q.tab : 'today');
 })
   .catch((e) => { $('#main').innerHTML = '<div class="notice">無法啟動：' + esc(e.message) + '<br>請確認是用「只有我自己」的部署網址開啟，並已登入擁有這份試算表的 Google 帳號。</div>'; });
 </script>
