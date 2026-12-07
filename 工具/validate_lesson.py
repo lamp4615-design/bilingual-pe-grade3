@@ -112,6 +112,14 @@ def validate(L):
                     if pc.get("跨組"): continue   # 跨組觀察（如第十節分組賽）：計分員與打者來自不同隊，不檢查同組重疊
                     if len(r.get("計分員", [])) != pc.get("計分員人數"): E(f"{tag} 第{r.get('輪')}輪計分員人數不符")
                     if set(r.get("計分員", [])) & set(r.get("打者", [])): E(f"{tag} 第{r.get('輪')}輪計分員不可同時當打者")
+        # 七人組（選用）：輪替要讓 1–7 號都被評到、受評次數一樣、同一輪不能又評又被評
+        v = (pc or {}).get("七人組")
+        if v:
+            rot = v.get("輪替", []); times = [sum(r.get("打者", []).count(k) for r in rot) for k in range(1, 8)]
+            if v.get("每組人數") != 7 or len(set(times)) != 1 or not times[0]: E(f"第{s['節']}節 七人組輪替：每人受評次數不一致 {times}")
+            for r in rot:
+                if len(r.get("計分員", [])) < pc.get("計分員人數", 1): E(f"第{s['節']}節 七人組第{r.get('輪')}輪計分員不足")
+                if not pc.get("跨組") and set(r.get("計分員", [])) & set(r.get("打者", [])): E(f"第{s['節']}節 七人組第{r.get('輪')}輪計分員不可同時當打者")
         for a in L.get("評量規準", []):
             for no, g in (a.get("各節等第") or {}).items():
                 if int(no) not in sess_nos: E(f"評量 {a.get('項目')} 的各節等第寫了不存在的第{no}節")

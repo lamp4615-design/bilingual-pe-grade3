@@ -248,8 +248,8 @@ function peerPics(id, pc, refs) {
 }
 /* 這一節還缺哪幾張對照圖（評03…） */
 const missingPics = (pc, refs) => [...new Set(pc['項目'].flatMap((it) => it['選項'].concat(it['參考'] || [])).map((x) => x['圖']).filter((k) => k && !refs.has(k)).map((k) => k.slice(0, 3)))].sort();
-function vAssess(id, L, s, refs) {
-  const pc = s['同儕計分'], ev = s['學生評量'] || { '自評': [], '同儕': [] }, hasPic = !!(pc && pc['項目'].every((i) => i['選項']));
+function vAssess(id, L, s, refs, size) {
+  const pc = s['同儕計分'] && peerPlan(s['同儕計分'], size), ev = s['學生評量'] || { '自評': [], '同儕': [] }, hasPic = !!(pc && pc['項目'].every((i) => i['選項']));
   const watch = (ev['同儕'] || []).map((it) => { const x = rubricFor(L, it, s['節']), w = x && x.r['同儕觀察']; return `<li><b>${esc(it)}</b>　${esc(w ? w['中文'] : '')} <span class="muted small" lang="en">${esc(w ? w['英文'] : '')}</span></li>`; }).join('');
   const self = ev['自評'].map((it) => { const x = rubricFor(L, it, s['節']); return `<li><b>${esc(it)}</b>　${esc(x ? x.self['中文'] : '')} <span class="muted small" lang="en">${esc(x ? x.self['英文'] : '')}</span></li>`; }).join('');
   const tItems = s['教師評量'] || ev['自評'].concat(ev['同儕'] || []);
@@ -279,7 +279,7 @@ function vAssess(id, L, s, refs) {
   }
   const evalUrl = `${location.href.split('#')[0]}#/eval/${id}/${s['節']}${API.code() ? '?code=' + encodeURIComponent(API.code()) : ''}`;
   return `<div class="sum3">
-      <div class="card"><div class="k">課中・學生他評（iPad）</div><b>${esc(pc ? pc['對應評量項目'] : (ev['同儕'] || []).join('、') || '—')}</b><div class="small muted">${pc ? `滿分 ${pc['滿分']}，${pc['配對'] ? '觀察員一對一' : '每輪 ' + pc['計分員人數'] + ' 位計分員'}，換算成等第` : (ev['同儕'] || []).length ? '觀察夥伴，給星星和一句英文鼓勵' : '本節沒有他評'}</div></div>
+      <div class="card"><div class="k">課中・學生他評（iPad）</div><b>${esc(pc ? pc['對應評量項目'] : (ev['同儕'] || []).join('、') || '—')}</b><div class="small muted">${pc ? `滿分 ${pc['滿分']}，${pc['配對'] ? '觀察員一對一' : '每輪 ' + pc['計分員人數'] + (size >= 7 && pc['計分員人數'] > 1 ? '–3' : '') + ' 位計分員'}，換算成等第` : (ev['同儕'] || []).length ? '觀察夥伴，給星星和一句英文鼓勵' : '本節沒有他評'}</div></div>
       <div class="card"><div class="k">總結・iPad 自評</div><b>${ev['自評'].length} 題</b><div class="small muted">${esc(ev['自評'].join('、'))}（不算分數）</div></div>
       <div class="card"><div class="k">課後・教師評分</div><b>${tItems.length} 項三等第</b><div class="small muted">${esc(tItems.join('、'))}</div></div></div>
     ${peer}
@@ -301,6 +301,11 @@ async function vGoals(s, L) {
     <div class="card"><h3>對應課綱條文</h3><div class="scroll"><table class="mini"><thead><tr><th colspan="2">學習表現</th></tr></thead><tbody>${codes('對應學習表現').map((c) => row(c, '學習表現')).join('')}</tbody>
       <thead><tr><th colspan="2">學習內容</th></tr></thead><tbody>${codes('對應學習內容').map((c) => row(c, '學習內容')).join('')}</tbody></table></div></div>`;
 }
+/* 一組幾人：老師點過就記住；沒點過就看這一班名單（超過 18 人＝7 人一組） */
+async function groupSizeOf(cls) {
+  const chosen = store.get('size_' + cls, 0); if (chosen) return chosen;
+  try { const r = await within(DATA.roster(), 2500); return cls && r.filter((x) => x['班級'] === cls).length > 18 ? 7 : 6; } catch (e) { return 6; }
+}
 Pages.session = async function (id, no, q) {
   const { lesson: L, dialogue: D, learning, refs } = await DATA.unit(id);
   const s = L['節次'].find((x) => x['節'] === Number(no));
@@ -308,8 +313,9 @@ Pages.session = async function (id, no, q) {
   store.set('cur_unit', id); store.set('last_' + id, s['節']);
   const n = s['節'], v = VIEWS.some((x) => x[0] === (q && q.v)) ? q.v : 'flow';
   const prev = L['節次'].find((x) => x['節'] === n - 1), next = L['節次'].find((x) => x['節'] === n + 1);
-  const w = wordsOf(learning, n), pc = s['同儕計分'];
-  const panels = { flow: vFlow(s), words: vWords(s, n, learning, D), field: vField(id, s), assess: vAssess(id, L, s, refs), goals: await vGoals(s, L) };
+  const w = wordsOf(learning, n), pc = s['同儕計分'], seven = s['七人組'];
+  const cls = store.get('cur_class', ''), size = seven ? await groupSizeOf(cls) : 6;
+  const panels = { flow: vFlow(s), words: vWords(s, n, learning, D), field: vField(id, s), assess: vAssess(id, L, s, refs, size), goals: await vGoals(s, L) };
   return {
     html: `<div class="small noprint crumbs"><a href="#/">今天上哪一節</a> › <a href="#/u/${id}/s">${esc(L['課程名稱'])}</a> › 第 ${n} 節</div>
     <div class="shead"><span class="no big">${n}</span><div><h1>${esc(s['主題'])}</h1>${s['主題英文'] ? `<div class="lead-en" lang="en">${esc(s['主題英文'])}</div>` : ''}</div></div>
@@ -317,7 +323,9 @@ Pages.session = async function (id, no, q) {
       ${(s['本節目標'] || []).length ? `<li><b>技能</b>${esc(strip(s['本節目標'][0]))}</li>` : ''}
       <li><b>評量</b>${esc(pc ? pc['對應評量項目'] + '（學生他評，滿分 ' + pc['滿分'] + '）' : evText(s))}</li>
       <li><b>新字詞</b><span>${w.words.length ? sayChips(w.words, 'new') : '<span class="muted">無（複習為主）</span>'}</span></li>
-      <li><b>流程</b><span>暖身 ${s['暖身分鐘']} 分 → ${s['活動'].map((a) => { const x = actName(a); return `${x.tag ? esc(x.tag) + ' ' : ''}<b class="an">${esc(x.name)}</b> ${a['分鐘']} 分`; }).join(' → ')} → 總結 ${s['總結分鐘']} 分</span></li></ul></div>
+      <li><b>流程</b><span>暖身 ${s['暖身分鐘']} 分 → ${s['活動'].map((a) => { const x = actName(a); return `${x.tag ? esc(x.tag) + ' ' : ''}<b class="an">${esc(x.name)}</b> ${a['分鐘']} 分`; }).join(' → ')} → 總結 ${s['總結分鐘']} 分</span></li></ul>
+      ${seven ? `<div class="gsize noprint"><span>${cls ? esc(cls) + ' ' : ''}一組幾人？</span>${[[6, '6 人（18 人班）'], [7, '7 人（21 人班）']].map(([k, t]) => `<button type="button" data-size="${k}" class="${k === size ? 'on' : ''}" aria-pressed="${k === size}">${t}</button>`).join('')}</div>` : ''}
+      ${seven && size === 7 ? `<div class="seven"><b>7 人一組，這一節這樣調</b><ul>${seven['調整'].map((x) => `<li>${hi(x)}</li>`).join('')}</ul><p class="small muted">下面教案內文仍以 6 人寫；「評量」分頁的輪替表和計分表已換成 7 人版。</p></div>` : ''}</div>
     <nav class="vtabs noprint" aria-label="本節內容">${VIEWS.map(([k, t, d]) => `<button data-v="${k}" class="${k === v ? 'on' : ''}"><b>${t}</b><small>${d}</small></button>`).join('')}</nav>
     ${VIEWS.map(([k]) => `<div class="panel" data-p="${k}" ${k === v ? '' : 'hidden'}>${panels[k]}</div>`).join('')}
     <div class="row noprint pn">${prev ? `<a class="btn ghost" href="#/u/${id}/s/${prev['節']}?v=${v}">← 第 ${prev['節']} 節</a>` : '<span></span>'}
@@ -327,6 +335,7 @@ Pages.session = async function (id, no, q) {
         $$('.pn a').forEach((a) => { a.href = a.href.replace(/\?v=\w+/, '?v=' + k); });
         history.replaceState(null, '', `#/u/${id}/s/${n}?v=${k}`); const t = $('.vtabs'); if (t.getBoundingClientRect().top < 0 || window.scrollY > t.offsetTop) window.scrollTo(0, t.offsetTop - 70); };
       $$('.vtabs button').forEach((b) => { b.onclick = () => show(b.dataset.v); });
+      $$('[data-size]').forEach((b) => { b.onclick = () => { store.set('size_' + cls, Number(b.dataset.size)); route(); }; });
       $$('[data-jump]').forEach((a) => { a.onclick = () => { const el = document.getElementById(a.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
       bindSay(document);
       const ul = $('.checks'); if (ul) { ul.onchange = () => store.set(ul.dataset.key, $$('input', ul).filter((x) => x.checked).map((x) => +x.dataset.i)); $('#ckclear').onclick = () => { $$('input', ul).forEach((x) => { x.checked = false; }); store.set(ul.dataset.key, []); }; }

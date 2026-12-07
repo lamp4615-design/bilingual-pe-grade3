@@ -88,6 +88,8 @@ Pages.eval = async function (id, no, q) {
   const seat = (g, k) => { const r = grpOf().find((x) => String(x['組別']) === g && Number(x['組內編號']) === k); return r ? Number(r['座號']) : 0; };
   const pgroups = () => [...new Set(grpOf().map((g) => String(g['組別'])))].sort();
   const obs = (g) => (pair ? (pc['觀察隊'] || {})[g] || '' : g);                      // 計分員是哪一組
+  const sizeOf = (g) => Math.max(0, ...grpOf().filter((x) => String(x['組別']) === g).map((x) => Number(x['組內編號'])));
+  const rounds = () => peerPlan(pc, sizeOf(st.grp))['輪替'];                          // 這一組 6 人或 7 人的輪替
   const d8 = new Date(), day = `${d8.getFullYear()}-${d8.getMonth() + 1}-${d8.getDate()}`;
   const pkey = () => `peer_${id}_${s['節']}_${st.cls}_${st.grp}_${day}`;               // 這台平板今天評過的（看進度、算小組積分）
   const saved = () => store.get(pkey(), {});
@@ -103,7 +105,7 @@ Pages.eval = async function (id, no, q) {
     const by = {}; Object.entries(saved()).forEach(([k, r]) => { if (!r.v) return; const [rd, , b] = k.split('|'); (by[rd + '|' + b] = by[rd + '|' + b] || []).push(r.v.reduce((x, y) => x + y, 0)); });
     const v = Object.values(by).map((x) => x.reduce((m, y) => m + y, 0) / x.length); return { n: v.length, sum: Math.round(v.reduce((x, y) => x + y, 0) * 10) / 10 };
   };
-  const startRound = (no) => { st.rd = no; st.turns = turns(pc['輪替'].find((r) => r['輪'] === no)); const i = nextTurn(); st.ti = i; st.step = i < 0 ? 'pdone' : 'pready'; };
+  const startRound = (no) => { st.rd = no; st.turns = turns(rounds().find((r) => r['輪'] === no)); const i = nextTurn(); st.ti = i; st.step = i < 0 ? 'pdone' : 'pready'; };
   const afterTurn = () => { const i = nextTurn(); st.ti = i; st.step = i < 0 ? 'pdone' : 'pready'; };
   const sync = () => (demo ? '' : `<p class="sync" id="sync">${Eval.problem ? '⚠ ' + esc(Eval.problem) : Eval.pending() ? `☁ 還有 ${Eval.pending()} 筆在傳送，不用等，可以繼續評。` : '☁ 分數都送出了'}</p>`);
   function peerView(head) {
@@ -113,11 +115,11 @@ Pages.eval = async function (id, no, q) {
       ? `<p class="lead">${pair ? '現在哪一隊在打擊？ Which team is batting?' : '你們是哪一組？ Which group?'}</p><div class="big">${pgroups().map((g) => `<button class="${tcls(g)}" data-pgrp="${esc(g)}">${esc(g)} ${pair ? '隊' : '組'}${pair ? `<br><small>${esc(obs(g))} 隊來評</small>` : ''}</button>`).join('')}</div>`
       : `<p class="notice warn">還不能評分：老師還沒有設定這一班的組員。<br>老師請到教師後台「同儕計分」→「組員設定」，存好後再重新打開這一頁。</p>`) + back('mode') + '</div>';
     if (st.step === 'pround') { const m = saved();
-      return head + `<p class="lead">${esc(st.grp)} ${pair ? '隊打擊，' + esc(obs(st.grp)) + ' 隊來評' : '組'}：第幾輪？ Which round?</p><div class="big rounds">${pc['輪替'].map((r) => { const t = turns(r), dn = t.filter((x) => m[x.k]).length;
+      return head + `<p class="lead">${esc(st.grp)} ${pair ? '隊打擊，' + esc(obs(st.grp)) + ' 隊來評' : '組'}：第幾輪？ Which round?</p><div class="big rounds">${rounds().map((r) => { const t = turns(r), dn = t.filter((x) => m[x.k]).length;
         return `<button data-round="${r['輪']}" class="${t.length && dn === t.length ? 'on' : ''}">第 ${r['輪']} 輪<small>${pair ? '' : '計分員 ' + r['計分員'].join('、') + ' 號'}</small><small>${t.length ? (dn === t.length ? '✓ 評完了' : dn ? `評了 ${dn}／${t.length}` : '') : '沒有組員資料'}</small></button>`; }).join('')}</div>
         <p style="text-align:center"><button class="btn" data-go="ppoints">🏆 看小組積分</button></p>${sync()}${back('pgrp')}</div>`; }
     if (st.step === 'ppoints') { const p = teamPoints(); return head + `<p class="lead">${esc(st.grp)} ${pair ? '隊' : '組'}小組積分 Team points</p><p class="points">${p.sum}</p><p class="lead">已評 ${p.n} 次。這是這台平板今天評的分數。</p>${sync()}${back('pround')}</div>`; }
-    if (st.step === 'pdone') { const nx = pc['輪替'].find((r) => r['輪'] > st.rd && turns(r).some((t) => !saved()[t.k])), skipped = st.turns.filter((t) => (saved()[t.k] || {}).skip).length;
+    if (st.step === 'pdone') { const nx = rounds().find((r) => r['輪'] > st.rd && turns(r).some((t) => !saved()[t.k])), skipped = st.turns.filter((t) => (saved()[t.k] || {}).skip).length;
       return head + `<p class="q" style="font-size:2.4rem">🎉</p><p class="q">第 ${st.rd} 輪評完了！</p><p class="q-en">Good job, scorers!</p>${skipped ? `<p class="lead">跳過 ${skipped} 次</p>` : ''}
         <div class="big">${nx ? `<button data-round="${nx['輪']}" class="${tcls(st.grp)}">評第 ${nx['輪']} 輪<br><small>Next round</small></button>` : ''}<button data-go="ppoints">🏆 小組積分<br><small>Team points</small></button></div>
         <details class="lead"><summary>評錯了？選一位重新評</summary><div class="chips-big">${st.turns.map((t, i) => `<button data-redo="${i}">${t.sk} 號評 ${t.bk} 號${(saved()[t.k] || {}).skip ? '（跳過）' : ''}</button>`).join('')}</div></details>${sync()}${back('pround')}</div>`; }

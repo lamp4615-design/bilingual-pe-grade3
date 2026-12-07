@@ -23,3 +23,5 @@ async function copyText(text, okMsg) {
 const chips = (arr, cls) => (arr || []).map((x) => `<span class="chip ${cls || ''}">${esc(x)}</span>`).join('');
 function parseQuery(h) { const q = {}; (h.split('?')[1] || '').split('&').forEach((p) => { if (p) { const [k, v] = p.split('='); q[k] = decodeURIComponent(v || ''); } }); return q; }
 const gradeLabel = { 3: '優異', 2: '達成', 1: '努力中' };
+/* 他評輪替依組員人數：7 人一組時用教案的「七人組」版本 */
+const peerPlan = (pc, n) => (n >= 7 && pc['七人組'] ? Object.assign({}, pc, pc['七人組']) : pc);

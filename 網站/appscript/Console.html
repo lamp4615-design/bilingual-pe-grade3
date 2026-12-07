@@ -173,11 +173,14 @@ function go(t) {
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t || GROUPS[b.dataset.g][0]; useCtx(t); go(t); };
 
 /* ===== 今天：選班級與節次，一眼看到這一節還有什麼沒做 ===== */
+// 7 人一組時用教案的「七人組」輪替（和學生 iPad 相同）
+const peerPlan = (pc, n) => (n >= 7 && pc['七人組'] ? Object.assign({}, pc, pc['七人組']) : pc);
+const groupSize = (m) => Math.max(0, ...Object.keys(m || {}).map(Number));
 // 依分組與輪替，這一節應該收到哪些他評（和學生 iPad 的順序相同）
 function expectedTurns(pc, memb) {
   const out = [], seat = (g, k) => (memb[g] || {})[k];
   Object.keys(memb).sort().forEach((g) => { const og = pc['配對'] ? (pc['觀察隊'] || {})[g] : g;
-    pc['輪替'].forEach((rd) => {
+    peerPlan(pc, groupSize(memb[g]))['輪替'].forEach((rd) => {
       const add = (sk, bk) => { const sn = seat(og, sk), bn = seat(g, bk); if (sn && bn && sn !== bn) out.push({ g, rd: rd['輪'], sk, bk, sn, bn }); };
       if (pc['配對']) rd['打者'].forEach((bk, i) => add(rd['計分員'][i], bk)); else rd['打者'].forEach((bk) => rd['計分員'].forEach((sk) => add(sk, bk)));
     });
@@ -510,7 +513,7 @@ function peerResults(rows, pc, gr) {
   const gap = pc['查核差距'] || 2, groups = {};
   Object.keys(turns).forEach((k) => { const list = turns[k], [g, rd, no] = k.split('|'), sc = mean(list.map((x) => x['得分']));
     const G = (groups[g] = groups[g] || { sum: 0, n: 0 }); G.sum += sc; G.n += 1;
-    if (list.length > 1) { const vs = list.map((x) => x['得分']); if (Math.max(...vs) - Math.min(...vs) >= gap) flags.push(g + ' 組第 ' + rd + ' 輪：' + no + ' 號的兩位計分員分數差 ' + (Math.max(...vs) - Math.min(...vs)) + ' 分（' + list.map((x) => x['計分員座號'] + ' 號給 ' + x['得分']).join('、') + '）'); } });
+    if (list.length > 1) { const vs = list.map((x) => x['得分']); if (Math.max(...vs) - Math.min(...vs) >= gap) flags.push(g + ' 組第 ' + rd + ' 輪：' + no + ' 號的計分員分數差 ' + (Math.max(...vs) - Math.min(...vs)) + ' 分（' + list.map((x) => x['計分員座號'] + ' 號給 ' + x['得分']).join('、') + '）'); } });
   if (pc['計分員人數'] === 1) {           // 每次只有 1 位計分員：比較同一位打者的各計分員分數，與其他人平均差太多的列出
     rows.forEach((r) => { const others = rows.filter((x) => x['打者座號'] === r['打者座號'] && x !== r).map((x) => x['得分']); if (others.length >= 2 && Math.abs(r['得分'] - mean(others)) >= gap) flags.push(r['組別'] + ' 組第 ' + r['輪'] + ' 輪：' + r['計分員座號'] + ' 號給 ' + r['打者座號'] + ' 號 ' + r['得分'] + ' 分，其他計分員平均 ' + mean(others).toFixed(1) + ' 分'); });
   }
@@ -525,10 +528,12 @@ async function viewPeer() {
   if (!P.uid || !list.some((x) => x.u.id === P.uid)) { P.uid = list[0].u.id; P.sec = null; }
   const L = list.find((x) => x.u.id === P.uid).L, unit = L['課程名稱'];
   const secs = L['節次'].filter((s) => s['同儕計分']); const sess = secs.find((s) => s['節'] === P.sec) || secs[0]; P.sec = sess['節'];
-  const pc = sess['同儕計分'], per = pc['每組人數'], roster = clsRoster(P.cls);
+  const pc = sess['同儕計分'], roster = clsRoster(P.cls);
+  const per = pc['七人組'] && roster.length > 3 * pc['每組人數'] && roster.length <= 21 ? 7 : pc['每組人數'];   // 19–21 人的班：3 組、每組 7 人
   const labels = Array.from({ length: Math.max(1, Math.ceil(roster.length / per)) }, (_, i) => GL(i)); if (!labels.includes(P.grp)) P.grp = labels[0];
   const [ug, rows] = await Promise.all([run('tc_getUnitGroups', { '單元': unit, '班級': P.cls }), run('tc_getPeerScores', { '單元': unit, '節': P.sec, '班級': P.cls })]);
   P.memb = membOf(ug); P.rows = rows; remember(P.uid, P.sec, P.cls);
+  const plan = peerPlan(pc, groupSize(P.memb[P.grp]) || per);      // 目前選的這一組用的輪替
   const cv = coverage(pc, P.memb, rows), editKey = [P.uid, P.sec, P.cls].join('|');
   const seatOf = (g, k) => (P.memb[g] || {})[k];
   const nick = (no) => { const r = roster.find((x) => Number(x['座號']) === Number(no)); return no + (r && r['暱稱'] ? ' ' + esc(r['暱稱']) : ''); };
@@ -538,7 +543,7 @@ async function viewPeer() {
     '<div class="f"><label>節次</label><select id="ps">' + secs.map((s) => '<option value="' + s['節'] + '"' + (s['節'] === P.sec ? ' selected' : '') + '>第 ' + s['節'] + ' 節　' + esc(s['主題']) + '</option>').join('') + '</select></div>' +
     '<div class="f"><label>班級</label><select id="pc">' + optList(S.classes, P.cls) + '</select></div></div>' +
     '<div class="row" style="justify-content:flex-end;margin-top:6px">' + siteLink(P.uid, P.sec, 'assess') + '</div>' +
-    '<p class="small muted">' + esc(pc['方式']) + '。每次最高 ' + pc['滿分'] + ' 分；星級：' + pc['星級'].map((x) => '★'.repeat(x['星']) + ' ' + esc(x['稱號']) + (x['門檻'] ? '（平均 ≥ ' + x['門檻'] + '）' : '')).join('、') + '。</p></div>';
+    '<p class="small muted">' + esc(peerPlan(pc, per)['方式']) + '。每次最高 ' + pc['滿分'] + ' 分；星級：' + pc['星級'].map((x) => '★'.repeat(x['星']) + ' ' + esc(x['稱號']) + (x['門檻'] ? '（平均 ≥ ' + x['門檻'] + '）' : '')).join('、') + '。</p></div>';
   const hSel = h; h = '';
   // 2. 組員設定
   const opts = (cur) => '<option value="">—</option>' + roster.map((r) => '<option value="' + r['座號'] + '"' + (Number(cur) === Number(r['座號']) ? ' selected' : '') + '>' + nick(r['座號']) + '</option>').join('');
@@ -563,7 +568,7 @@ async function viewPeer() {
     if (pc['配對']) {            // 跨隊一對一（例如第十節分組賽）：觀察隊的觀察員 k 號評進攻隊的打者；這裡選的「組別」是進攻隊
       const og = (pc['觀察隊'] || {})[P.grp] || '';
       h += '<p class="small"><b>' + P.grp + ' 隊進攻</b>，由 <b>' + esc(og || '（未指定）') + ' 隊</b>觀察。觀察員依教案配對；若當天有調動，可直接改觀察員。</p>';
-      h += pc['輪替'].map((rd) => '<div class="card" style="margin:8px 0"><b>第 ' + rd['輪'] + ' 輪</b>' +
+      h += plan['輪替'].map((rd) => '<div class="card" style="margin:8px 0"><b>第 ' + rd['輪'] + ' 輪</b>' +
         '<div class="scroll"><table><thead><tr><th>打者（' + P.grp + ' 隊）</th><th>觀察員</th>' + (P.mode === 'item' ? pc['項目'].map((it) => '<th>' + esc(it['名稱']) + '</th>').join('') : '') + '<th>本次得分</th></tr></thead><tbody>' +
         rd['打者'].map((bk, i) => { const b = seatOf(P.grp, bk); if (!b) return '<tr><td>' + bk + ' 號</td><td colspan="9" class="muted small">組內編號未設定</td></tr>';
           const prevRow = rows.find((r) => r['組別'] === P.grp && Number(r['輪']) === rd['輪'] && Number(r['打者座號']) === Number(b));
@@ -571,7 +576,7 @@ async function viewPeer() {
           return '<tr class="pr" data-r="' + rd['輪'] + '" data-b="' + b + '"><td>' + bk + ' 號（' + nick(b) + '）</td><td><select class="ps">' + opts(s0) + '</select><div class="small muted">' + esc(og) + ' 隊 ' + ok + ' 號</div></td>' + itemCells(prevRow) + '</tr>'; }).join('') +
         '</tbody></table></div></div>').join('');
     } else
-    h += pc['輪替'].map((rd) => { const scs = rd['計分員'].map((k) => seatOf(P.grp, k)).filter(Boolean);
+    h += plan['輪替'].map((rd) => { const scs = rd['計分員'].map((k) => seatOf(P.grp, k)).filter(Boolean);
       return '<div class="card" style="margin:8px 0"><b>第 ' + rd['輪'] + ' 輪</b>　<span class="small">計分員：' + rd['計分員'].map((k) => k + ' 號' + (seatOf(P.grp, k) ? '（座號 ' + nick(seatOf(P.grp, k)) + '）' : '（未設定）')).join('、') + '</span>' +
         '<div class="scroll"><table><thead><tr><th>打者</th><th>計分員</th>' + (P.mode === 'item' ? pc['項目'].map((it) => '<th>' + esc(it['名稱']) + '</th>').join('') : '') + '<th>本次得分</th></tr></thead><tbody>' +
         rd['打者'].map((bk) => { const b = seatOf(P.grp, bk); if (!b) return '<tr><td>' + bk + ' 號</td><td colspan="9" class="muted small">組內編號未設定</td></tr>';

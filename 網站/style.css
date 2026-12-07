@@ -234,3 +234,9 @@ ul.facts b.an { color: var(--ink); font-size: inherit; }
 .ppics { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); margin: 10px 0; } .ppic { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
 .pp-row { display: flex; gap: 8px; margin-top: 8px; } .pp-row figure { margin: 0; flex: 1; min-width: 0; } .pp-row img { width: 100%; max-width: 120px; border-radius: 8px; border: 1px solid var(--line); display: block; background: #fff; } .pp-row figcaption { font-size: .8rem; line-height: 1.4; margin-top: 3px; }
 @media (max-width: 640px) { .opts button b { font-size: 1rem; } .pcheck button { grid-template-columns: 6em 1fr auto; } .refs figcaption { font-size: .8rem; } }
+/* 分組人數切換與 7 人組調整 */
+.gsize { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; font-size: .88rem; color: var(--muted); }
+.gsize button { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.gsize button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.seven { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); }
+.seven ul { margin: 6px 0; padding-left: 1.2em; }
