@@ -13,7 +13,7 @@ const DATA = {
     const u = us.find((x) => x.id === id);
     if (!u) throw new Error('找不到單元：' + id);
     const [lesson, dialogue, learning] = await Promise.all([this.json(u.lesson), u.dialogue ? this.json(u.dialogue) : null, u.learning ? this.json(u.learning) : { '項目': [] }]);
-    return { id, lesson, dialogue, learning };
+    return { id, lesson, dialogue, learning, refs: new Set(u.refs || []) };      // refs：已經有的評分對照圖（評01a…）
   },
   curriculum() { return this.json('data/curriculum.json'); },
   roster() { return this._roster || (this._roster = API.student('roster').catch((e) => { this._roster = null; throw e; })); },

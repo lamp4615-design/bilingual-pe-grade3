@@ -429,8 +429,8 @@ async function viewPeer() {
   // 3. 輸入計分表
   const mine = rows.filter((r) => r['組別'] === P.grp), old = {}; mine.forEach((r) => { old[r['輪'] + '|' + r['計分員座號'] + '|' + r['打者座號']] = r; });
   const ready = Object.keys(P.memb[P.grp] || {}).length > 0;
-  h += '<div class="card"><h3>輸入計分表</h3><div class="row"><div class="f"><label>' + (pc['配對'] ? '進攻隊' : '組別') + '</label><select id="pg">' + optList(labels, P.grp) + '</select></div>' +
-    '<div class="f"><label>輸入方式</label><select id="pmode"><option value="item"' + (P.mode === 'item' ? ' selected' : '') + '>逐項輸入（和計分表欄位相同）</option><option value="tot"' + (P.mode === 'tot' ? ' selected' : '') + '>只輸入本次得分</option></select></div></div>';
+  h += '<div class="card"><h3>各輪計分紀錄</h3><p class="small muted">學生在 iPad 評的分數會直接出現在這裡，不用再輸入。用紙本時，在這裡補登；也可以直接改分數再儲存。</p><div class="row"><div class="f"><label>' + (pc['配對'] ? '進攻隊' : '組別') + '</label><select id="pg">' + optList(labels, P.grp) + '</select></div>' +
+    '<div class="f"><label>輸入方式</label><select id="pmode"><option value="item"' + (P.mode === 'item' ? ' selected' : '') + '>逐項輸入（和計分表欄位相同）</option><option value="tot"' + (P.mode === 'tot' ? ' selected' : '') + '>只輸入本次得分</option></select></div><div class="f" style="justify-content:flex-end"><button class="btn sm ghost" id="pref">重新整理（收 iPad 新分數）</button></div></div>';
   if (!ready) h += '<div class="notice">請先在上方「組員設定」指定 ' + P.grp + ' 組的組內編號。</div>';
   else {
     h += '<p class="small muted">空白＝這次沒有打（缺席或時間不夠），不會計入。' + pc['項目'].map((it) => '<b>' + esc(it['名稱']) + '</b>：' + esc(it['說明'])).join('；') + '</p>';
@@ -476,6 +476,7 @@ async function viewPeer() {
   $('#pc').onchange = (e) => { P.cls = e.target.value; viewPeer(); };
   $('#pg').onchange = (e) => { P.grp = e.target.value; viewPeer(); };
   $('#pmode').onchange = (e) => { P.mode = e.target.value; viewPeer(); };
+  $('#pref').onclick = () => viewPeer();
   $('#pauto').onclick = () => { const seats = roster.map((r) => r['座號']); $$('.pm').forEach((sel) => { const gi = sel.dataset.g.charCodeAt(0) - 65, k = Number(sel.dataset.k); sel.value = seats[gi * per + k - 1] || ''; }); toast('已依座號順序填入，確認後按「儲存組員」'); };
   $('#pmsv').onclick = async () => {
     const members = [], seen = {}; let dup = '';
@@ -495,6 +496,10 @@ async function viewPeer() {
     });
     if (bad) return toast(bad);
     $('#psv').disabled = true;
+    const grpRows = (a) => JSON.stringify(a.filter((r) => r['組別'] === P.grp));       // 打開畫面之後，iPad 又送來新分數？儲存會蓋掉整組，先問
+    try { const now = await run('tc_getPeerScores', { '單元': unit, '節': P.sec, '班級': P.cls });
+      if (grpRows(now) !== grpRows(rows) && !confirm('打開這一頁之後，iPad 又送來 ' + P.grp + ' 組的新分數。現在儲存會蓋掉它們。\n\n要先看新分數，請按「取消」，再按「重新整理」。仍然要儲存嗎？')) { $('#psv').disabled = false; return; }
+    } catch (e) { toast('失敗：' + e.message); $('#psv').disabled = false; return; }
     try { await run('tc_savePeerScores', { '單元': unit, '節': P.sec, '班級': P.cls, '組別': P.grp, rows: out }); toast('已儲存 ' + P.grp + ' 組 ' + out.length + ' 筆'); viewPeer(); } catch (e) { toast('失敗：' + e.message); $('#psv').disabled = false; }
   };
   if ($('#pto')) $('#pto').onclick = async () => {

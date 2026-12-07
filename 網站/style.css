@@ -213,3 +213,24 @@ details.ritem summary { font-weight: 500; } details.ritem summary b { font-weigh
 ul.facts b.an { color: var(--ink); font-size: inherit; }
 @media (max-width: 640px) { .timeline { flex-wrap: wrap; } .timeline a { flex: 1 1 40% !important; } .timeline a span { font-size: .78rem; } }
 @media (max-width: 640px) { nav { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; } nav a { white-space: nowrap; padding: 8px 10px; } }
+/* ===== 學生他評（看圖評分） ===== */
+.two-big { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } .big button.main { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); } .big small { font-size: .95rem; font-weight: 600; }
+.rounds small { display: block; }
+.handoff .q small { font-size: .95rem; font-weight: 600; color: var(--muted); }
+.pbar { text-align: center; background: var(--brand-soft); border-radius: 12px; padding: 8px 12px; font-size: 1.1rem; margin: 8px 0; }
+.sync { text-align: center; color: var(--muted); font-size: .92rem; margin: 14px 0 0; }
+.points { text-align: center; font-size: 5rem; font-weight: 800; color: var(--brand); margin: 0; line-height: 1.2; }
+.refs { display: flex; gap: 10px; justify-content: center; margin: 10px 0; }
+.refs figure { margin: 0; flex: 0 1 230px; border: 3px solid var(--line); border-radius: 16px; overflow: hidden; background: #fff; }
+.refs figure.r-yes { border-color: var(--good); } .refs figure.r-not { border-color: var(--try); }
+.refs img { width: 100%; display: block; } .refs figcaption { padding: 6px 8px; font-size: .95rem; font-weight: 700; text-align: center; background: var(--surface); color: var(--ink); height: 100%; }
+.opts { display: grid; gap: 12px; margin: 14px 0; } .opts.n2 { grid-template-columns: repeat(2, 1fr); } .opts.n3 { grid-template-columns: repeat(3, 1fr); }
+.opts button { font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 14px 8px; border-radius: 20px; border: 4px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 96px; }
+.opts button b { font-size: 1.2rem; line-height: 1.35; } .opts button small { color: var(--muted); font-size: 1rem; margin-top: auto; }
+.opts button.on, .opts button:active { border-color: var(--brand); background: var(--brand-soft); }
+.opts.pics button { padding: 6px 6px 10px; } .opts img { width: 100%; max-width: 340px; border-radius: 12px; background: #fff; }
+.pcheck { display: grid; gap: 8px; margin: 12px 0; } .pcheck button { font: inherit; display: grid; grid-template-columns: 8em 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.pcheck span { color: var(--muted); } .pcheck i { font-style: normal; font-weight: 800; color: var(--brand); }
+.ppics { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); margin: 10px 0; } .ppic { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+.pp-row { display: flex; gap: 8px; margin-top: 8px; } .pp-row figure { margin: 0; flex: 1; min-width: 0; } .pp-row img { width: 100%; max-width: 120px; border-radius: 8px; border: 1px solid var(--line); display: block; background: #fff; } .pp-row figcaption { font-size: .8rem; line-height: 1.4; margin-top: 3px; }
+@media (max-width: 640px) { .opts button b { font-size: 1rem; } .pcheck button { grid-template-columns: 6em 1fr auto; } .refs figcaption { font-size: .8rem; } }

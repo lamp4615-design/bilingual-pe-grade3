@@ -10,7 +10,7 @@ const API = {
     const body = { action, payload: payload || {}, classCode: this.code() };
     const r = await fetch(this.url(), { method: 'POST', body: JSON.stringify(body) }); // 不加 header，避免預檢請求
     const j = await r.json();
-    if (!j.ok) throw new Error(j.error || '後端錯誤');
+    if (!j.ok) { const e = new Error(j.error || '後端錯誤'); e.server = true; throw e; }   // server＝後端有回應但拒絕；沒有這個標記＝網路問題
     return j.data;
   },
   student(action, payload) { return this.call(action, payload); }

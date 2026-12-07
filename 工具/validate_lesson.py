@@ -98,6 +98,8 @@ def validate(L):
             tag = f"第{s['節']}節 同儕計分"
             if pc.get("對應評量項目") not in {a.get("項目") for a in L.get("評量規準", [])}:
                 E(f"{tag} 對應的評量項目 {pc.get('對應評量項目')} 不存在")
+            for it in pc.get("項目", []):
+                if "選項" in it and sorted(o.get("分") for o in it["選項"]) != sorted(it.get("分數", [])): E(f"{tag}「{it.get('名稱')}」的選項分數與分數欄不一致")
             mx = sum(max(it.get("分數", [0])) for it in pc.get("項目", []))
             if mx != pc.get("滿分"): E(f"{tag} 滿分 {pc.get('滿分')} 與各項最高分加總 {mx} 不符")
             th = [x.get("門檻") for x in pc.get("星級", [])]

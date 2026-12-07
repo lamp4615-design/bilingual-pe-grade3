@@ -36,6 +36,7 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 window.addEventListener('online', () => Eval.flush());
+setInterval(() => { if (Eval.pending()) Eval.flush(); }, 30000);      // 還有沒送出的分數就每 30 秒再試
 route();
 
 // 有設定教師後台網址時，導覽列多一個連結（另開分頁；登入的是 Google 帳號，不是網站密碼）

@@ -23,6 +23,7 @@ for lf in sorted((ROOT / "教案").glob("*.json")):
     if df.exists(): shutil.copy(df, OUT / "data" / f"{uid}_dialogue.json"); entry["dialogue"] = f"data/{uid}_dialogue.json"
     imgs = ROOT / "教案" / "圖" / lf.stem                     # 教案附圖（場地配置、動作圖解）
     if imgs.is_dir(): shutil.copytree(imgs, OUT / "img" / uid)
+    entry["refs"] = sorted(f.stem for f in (imgs / "評分").glob("*.jpg"))   # 學生他評的對照圖（cut_score_images.py 產生）
     lp, lo = build_learning_map.build(lf.stem)
     shutil.copy(lp, OUT / "data" / f"{uid}_learning.json"); entry["learning"] = f"data/{uid}_learning.json"
     units.append(entry)

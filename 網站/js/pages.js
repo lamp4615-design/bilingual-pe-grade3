@@ -11,6 +11,8 @@ const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
 const strip = (t) => String(t || '').replace(/^(技能|認知|情意)：/, '');
 /* 活動名稱「Part 1 揮棒與瞄準」→ {tag:'Part 1', name:'揮棒與瞄準'}；名稱要完整顯示，不能只剩 Part 1 */
 const actName = (a) => { const m = String(a['名稱'] || '').match(/^(Part\s*\d+)\s*(.*)$/); return m ? { tag: m[1], name: m[2] || m[1] } : { tag: '', name: a['名稱'] }; };
+/* 沒有計分表的單元（接力賽）：他評和自評的項目都要列出來 */
+const evText = (s) => { const e = s['學生評量'] || {}; return [(e['同儕'] || []).length ? '他評 ' + e['同儕'].join('、') : '', (e['自評'] || []).length ? '自評 ' + e['自評'].join('、') : ''].filter(Boolean).join('；'); };
 const SPEAK_OK = typeof window !== 'undefined' && 'speechSynthesis' in window;
 /* 文字中的英文口令（以 ! 或 ? 結尾）加強顯示，方便一眼找到要說的話 */
 function hi(text) {
@@ -116,7 +118,7 @@ Pages.home = async function () {
         <div class="today-h"><span class="no big">${s['節']}</span><div><h2>${esc(s['主題'])}</h2>${s['主題英文'] ? `<div class="lead-en" lang="en">${esc(s['主題英文'])}</div>` : ''}</div></div>
         <ul class="facts">
           ${(s['本節目標'] || []).length ? `<li><b>技能</b>${esc(strip(s['本節目標'][0]))}</li>` : ''}
-          <li><b>評量</b>${esc(pc ? pc['對應評量項目'] + '（同儕計分）' : ((s['學生評量'] || {})['自評'] || []).join('、'))}</li>
+          <li><b>評量</b>${esc(pc ? pc['對應評量項目'] + '（學生他評）' : evText(s))}</li>
           ${last && last['節'] === s['節'] && last['未完成'] ? `<li><b>上次沒完成</b>${esc(last['未完成'])}</li>` : ''}
           ${last && last['下次複習'] ? `<li><b>要複習</b>${esc(last['下次複習'])}</li>` : ''}
         </ul>
@@ -189,7 +191,7 @@ Pages.sessions = async function (id) {
 };
 
 /* ---------- 單節頁：本節重點＋五個分頁 ---------- */
-const VIEWS = [['flow', '上課流程', '每段做什麼、說什麼'], ['words', '語詞口令', '要說的英文、新字詞'], ['field', '場地器材', '器材清單、配置圖'], ['assess', '評量', '計分表、等第、自評'], ['goals', '目標課綱', '本節目標、對應條文']];
+const VIEWS = [['flow', '上課流程', '每段做什麼、說什麼'], ['words', '語詞口令', '要說的英文、新字詞'], ['field', '場地器材', '器材清單、配置圖'], ['assess', '評量', '學生他評、等第、自評'], ['goals', '目標課綱', '本節目標、對應條文']];
 function vFlow(s) {
   const seg = (key, name, min, body, a) => { const x = a && a['名稱'] ? actName(a) : { tag: '', name };
     return `<section class="seg-card" id="${key}"><h3><span>${x.tag ? `<span class="ptag">${esc(x.tag)}</span>` : ''}${esc(x.name)}</span><span class="min">${min} 分</span></h3>
@@ -236,12 +238,23 @@ function vField(id, s) {
     <div class="card"><h3>場地與動線</h3><p class="small muted">場地：${esc(s['場地'] || '')}</p>${notes.length ? `<ul class="plain">${notes.map((t) => `<li>${hi(t)}</li>`).join('')}</ul>` : ''}
       ${figs.length ? `<div class="figs">${figs.map(img).join('')}</div><p class="small muted noprint">點圖可放大。</p>` : ''}</div>`;
 }
-function vAssess(id, L, s) {
-  const pc = s['同儕計分'], ev = s['學生評量'] || { '自評': [], '同儕': [] };
+/* 他評對照圖：一個計分項目的每個分數（有圖就放圖）；沒有圖的先用文字 */
+function peerPics(id, pc, refs) {
+  const img = (k) => (k && refs.has(k) ? `<img loading="lazy" src="img/${esc(id)}/${encodeURIComponent('評分')}/${encodeURIComponent(k)}.jpg" alt="">` : '');
+  return `<div class="ppics">${pc['項目'].map((it) => { const ref = it['參考'] || [];
+    return `<div class="ppic"><b>${esc(it['名稱'])}</b><div class="small muted">${esc(it['看']['中文'])} <span lang="en">${esc(it['看']['英文'])}</span></div>
+      ${ref.some((r) => img(r['圖'])) ? `<div class="pp-row">${ref.filter((r) => img(r['圖'])).map((r) => `<figure>${img(r['圖'])}<figcaption>${r['對'] ? '✓' : '✗'} ${esc(r['文字'])}</figcaption></figure>`).join('')}</div>` : ''}
+      <div class="pp-row">${it['選項'].map((o) => `<figure>${img(o['圖'])}<figcaption><b>${o['分']} 分</b> ${esc(o['文字'])}</figcaption></figure>`).join('')}</div></div>`; }).join('')}</div>`;
+}
+/* 這一節還缺哪幾張對照圖（評03…） */
+const missingPics = (pc, refs) => [...new Set(pc['項目'].flatMap((it) => it['選項'].concat(it['參考'] || [])).map((x) => x['圖']).filter((k) => k && !refs.has(k)).map((k) => k.slice(0, 3)))].sort();
+function vAssess(id, L, s, refs) {
+  const pc = s['同儕計分'], ev = s['學生評量'] || { '自評': [], '同儕': [] }, hasPic = !!(pc && pc['項目'].every((i) => i['選項']));
+  const watch = (ev['同儕'] || []).map((it) => { const x = rubricFor(L, it, s['節']), w = x && x.r['同儕觀察']; return `<li><b>${esc(it)}</b>　${esc(w ? w['中文'] : '')} <span class="muted small" lang="en">${esc(w ? w['英文'] : '')}</span></li>`; }).join('');
   const self = ev['自評'].map((it) => { const x = rubricFor(L, it, s['節']); return `<li><b>${esc(it)}</b>　${esc(x ? x.self['中文'] : '')} <span class="muted small" lang="en">${esc(x ? x.self['英文'] : '')}</span></li>`; }).join('');
   const tItems = s['教師評量'] || ev['自評'].concat(ev['同儕'] || []);
   const tg = tItems.map((it) => { const x = rubricFor(L, it, s['節']); if (!x) return '';
-    return `<tr><td><b>${esc(it)}</b>${pc && pc['對應評量項目'] === it ? '<div class="small muted">由同儕計分換算</div>' : ''}</td><td>${esc(x.grade['優異'])}</td><td>${esc(x.grade['達成'])}</td><td>${esc(x.grade['努力中'])}</td></tr>`; }).join('');
+    return `<tr><td><b>${esc(it)}</b>${pc && pc['對應評量項目'] === it ? '<div class="small muted">由學生他評換算</div>' : ''}</td><td>${esc(x.grade['優異'])}</td><td>${esc(x.grade['達成'])}</td><td>${esc(x.grade['努力中'])}</td></tr>`; }).join('');
   let peer = '';
   if (pc) {
     const pair = !!pc['配對'];
@@ -253,27 +266,29 @@ function vAssess(id, L, s) {
     const sheet = pair
       ? `<div class="sheet"><b>第${CNUM[s['節']]}節　觀察員：＿＿隊＿＿號（每位觀察員一張）</b><table class="mini sheet-t"><thead>${head}</thead><tbody>${pc['輪替'].map((r) => blank(`第 ${r['輪']} 輪　打者＿＿隊＿＿號`)).join('')}</tbody></table></div>`
       : pc['輪替'].map((r) => `<div class="sheet"><b>第${CNUM[s['節']]}節　第 ${r['輪']} 輪　組別：＿＿　計分員：${r['計分員'].join('、')} 號（每位計分員各填一張）</b><table class="mini sheet-t"><thead>${head}</thead><tbody>${r['打者'].map((b) => blank(b + ' 號')).join('')}</tbody></table></div>`).join('');
-    peer = `<div class="card score" id="peer"><h3>同儕計分　<span class="small muted">紙本，課後輸入教師後台</span></h3>
+    const crit = `<h4>計分項目</h4><table class="mini"><thead><tr><th>項目</th><th>分數</th><th>怎麼給分</th></tr></thead><tbody>${pc['項目'].map((it) => `<tr><td><b>${esc(it['名稱'])}</b></td><td>${it['分數'].join('／')}</td><td>${esc(it['說明'])}</td></tr>`).join('')}</tbody></table>`;
+    peer = `<div class="card score" id="peer"><h3>學生他評　<span class="small muted">計分員用 iPad 看圖評同學，分數直接進教師後台</span></h3>
       <p class="small">${esc(pc['方式'])}</p>
+      ${hasPic ? peerPics(id, pc, refs) : ''}${hasPic && missingPics(pc, refs).length ? `<p class="small muted noprint">還缺的對照圖：${missingPics(pc, refs).join('、')}。缺圖的項目，平板會先用文字按鈕。</p>` : ''}
       ${pc['觀察隊'] ? `<p class="small"><b>誰觀察誰：</b>${Object.entries(pc['觀察隊']).map(([a, o]) => `${esc(a)} 隊進攻 → ${esc(o)} 隊觀察`).join('；')}</p>` : ''}
-      <div class="two"><div><h4>計分項目</h4><table class="mini"><thead><tr><th>項目</th><th>分數</th><th>怎麼給分</th></tr></thead><tbody>${pc['項目'].map((it) => `<tr><td><b>${esc(it['名稱'])}</b></td><td>${it['分數'].join('／')}</td><td>${esc(it['說明'])}</td></tr>`).join('')}</tbody></table></div>
-        <div><h4>輪替</h4>${rot}<h4>星級 → 等第</h4><ul class="plain small">${pc['星級'].map((x) => `<li>${starTxt(x['星'])} ${esc(x['稱號'])}　${x['門檻'] ? '平均 ≥ ' + x['門檻'] : '其餘'} → <b>${esc(pc['星級對應等第'][String(x['星'])] || '')}</b></li>`).join('')}</ul>
+      ${hasPic ? '' : crit}<div class="two"><div><h4>輪替</h4>${rot}</div>
+        <div><h4>星級 → 等第</h4><ul class="plain small">${pc['星級'].map((x) => `<li>${starTxt(x['星'])} ${esc(x['稱號'])}　${x['門檻'] ? '平均 ≥ ' + x['門檻'] : '其餘'} → <b>${esc(pc['星級對應等第'][String(x['星'])] || '')}</b></li>`).join('')}</ul>
         ${s['小組得分'] ? `<p class="small"><b>小組得分：</b>每次得分加總換算百分比，≥60% 優異、40–59% 達成、&lt;40% 努力中</p>` : ''}</div></div>
-      <details><summary>空白計分表（可列印）</summary>${sheet}</details>
+      <details><summary>紙本計分表（沒有平板或網路時用）</summary>${hasPic ? crit : ''}${sheet}</details>
       <div class="row noprint"><button class="btn sm ghost" id="printsheet">只列印計分表</button></div></div>`;
   }
   const evalUrl = `${location.href.split('#')[0]}#/eval/${id}/${s['節']}${API.code() ? '?code=' + encodeURIComponent(API.code()) : ''}`;
   return `<div class="sum3">
-      <div class="card"><div class="k">課中・同儕計分</div><b>${esc(pc ? pc['對應評量項目'] : '—')}</b><div class="small muted">${pc ? `滿分 ${pc['滿分']}，${pc['配對'] ? '觀察員一對一' : '每輪 ' + pc['計分員人數'] + ' 位計分員'}` : '本節沒有紙本同儕計分'}</div></div>
-      <div class="card"><div class="k">總結・iPad 自評</div><b>${ev['自評'].length} 題</b><div class="small muted">${esc(ev['自評'].join('、'))}</div></div>
+      <div class="card"><div class="k">課中・學生他評（iPad）</div><b>${esc(pc ? pc['對應評量項目'] : (ev['同儕'] || []).join('、') || '—')}</b><div class="small muted">${pc ? `滿分 ${pc['滿分']}，${pc['配對'] ? '觀察員一對一' : '每輪 ' + pc['計分員人數'] + ' 位計分員'}，換算成等第` : (ev['同儕'] || []).length ? '觀察夥伴，給星星和一句英文鼓勵' : '本節沒有他評'}</div></div>
+      <div class="card"><div class="k">總結・iPad 自評</div><b>${ev['自評'].length} 題</b><div class="small muted">${esc(ev['自評'].join('、'))}（不算分數）</div></div>
       <div class="card"><div class="k">課後・教師評分</div><b>${tItems.length} 項三等第</b><div class="small muted">${esc(tItems.join('、'))}</div></div></div>
     ${peer}
-    <div class="card"><h3>學生 iPad 自評</h3><div class="row" style="align-items:flex-start;gap:16px"><div class="qr" id="evqr"></div>
-      <div style="flex:1;min-width:220px"><ol class="small">${self || '<li>—</li>'}</ol>
-      <div class="row noprint"><button class="btn sm" id="copylink">複製自評連結</button><a class="btn sm ghost" href="#/eval/${id}/${s['節']}">預覽學生頁</a></div></div></div></div>
+    <div class="card"><h3>學生 iPad 入口　<span class="small muted">${pc || watch ? '他評和自評是同一個 QR code，打開後再選' : '自評'}</span></h3><div class="row" style="align-items:flex-start;gap:16px"><div class="qr" id="evqr"></div>
+      <div style="flex:1;min-width:220px">${pc ? `<p class="small"><b>⭐ 我來評同學</b>：選組 → 選輪次 → 計分員看圖評分。第一次使用前，先在教師後台「同儕計分」設定組員。</p>` : ''}${watch ? `<p class="small"><b>⭐ 觀察夥伴</b></p><ul class="small">${watch}</ul>` : ''}<p class="small"><b>😀 我的自評</b></p><ol class="small">${self || '<li>—</li>'}</ol>
+      <div class="row noprint"><button class="btn sm" id="copylink">複製學生連結</button><a class="btn sm ghost" href="#/eval/${id}/${s['節']}">預覽學生頁</a></div></div></div></div>
     <div class="card"><h3>教師課堂評分（三等第）</h3><div class="scroll"><table class="mini"><thead><tr><th>項目</th><th>優異</th><th>達成</th><th>努力中</th></tr></thead><tbody>${tg}</tbody></table></div></div>
     ${API.consoleUrl() ? `<div class="card post"><h3>下課後到教師後台</h3><p class="small muted">直接開到這一節，不用再選單元與節次。</p><div class="row">
-      ${pc ? consoleLink('peer', id, s['節'], '① 輸入同儕計分', '') : ''}${consoleLink('grade', id, s['節'], (pc ? '② ' : '① ') + '登記課堂評分', pc ? 'ghost' : '')}${consoleLink('jrn', id, s['節'], (pc ? '③ ' : '② ') + '寫教學紀錄')}</div></div>` : ''}
+      ${pc ? consoleLink('peer', id, s['節'], '① 看他評結果', '') : ''}${consoleLink('grade', id, s['節'], (pc ? '② ' : '① ') + '登記課堂評分', pc ? 'ghost' : '')}${consoleLink('jrn', id, s['節'], (pc ? '③ ' : '② ') + '寫教學紀錄')}</div></div>` : ''}
     <span hidden id="evurl">${esc(evalUrl)}</span>`;
 }
 async function vGoals(s, L) {
@@ -287,20 +302,20 @@ async function vGoals(s, L) {
       <thead><tr><th colspan="2">學習內容</th></tr></thead><tbody>${codes('對應學習內容').map((c) => row(c, '學習內容')).join('')}</tbody></table></div></div>`;
 }
 Pages.session = async function (id, no, q) {
-  const { lesson: L, dialogue: D, learning } = await DATA.unit(id);
+  const { lesson: L, dialogue: D, learning, refs } = await DATA.unit(id);
   const s = L['節次'].find((x) => x['節'] === Number(no));
   if (!s) throw new Error('沒有第 ' + no + ' 節');
   store.set('cur_unit', id); store.set('last_' + id, s['節']);
   const n = s['節'], v = VIEWS.some((x) => x[0] === (q && q.v)) ? q.v : 'flow';
   const prev = L['節次'].find((x) => x['節'] === n - 1), next = L['節次'].find((x) => x['節'] === n + 1);
   const w = wordsOf(learning, n), pc = s['同儕計分'];
-  const panels = { flow: vFlow(s), words: vWords(s, n, learning, D), field: vField(id, s), assess: vAssess(id, L, s), goals: await vGoals(s, L) };
+  const panels = { flow: vFlow(s), words: vWords(s, n, learning, D), field: vField(id, s), assess: vAssess(id, L, s, refs), goals: await vGoals(s, L) };
   return {
     html: `<div class="small noprint crumbs"><a href="#/">今天上哪一節</a> › <a href="#/u/${id}/s">${esc(L['課程名稱'])}</a> › 第 ${n} 節</div>
     <div class="shead"><span class="no big">${n}</span><div><h1>${esc(s['主題'])}</h1>${s['主題英文'] ? `<div class="lead-en" lang="en">${esc(s['主題英文'])}</div>` : ''}</div></div>
     <div class="card key"><ul class="facts">
       ${(s['本節目標'] || []).length ? `<li><b>技能</b>${esc(strip(s['本節目標'][0]))}</li>` : ''}
-      <li><b>評量</b>${esc(pc ? pc['對應評量項目'] + '（同儕計分，滿分 ' + pc['滿分'] + '）' : ((s['學生評量'] || {})['自評'] || []).join('、'))}</li>
+      <li><b>評量</b>${esc(pc ? pc['對應評量項目'] + '（學生他評，滿分 ' + pc['滿分'] + '）' : evText(s))}</li>
       <li><b>新字詞</b><span>${w.words.length ? sayChips(w.words, 'new') : '<span class="muted">無（複習為主）</span>'}</span></li>
       <li><b>流程</b><span>暖身 ${s['暖身分鐘']} 分 → ${s['活動'].map((a) => { const x = actName(a); return `${x.tag ? esc(x.tag) + ' ' : ''}<b class="an">${esc(x.name)}</b> ${a['分鐘']} 分`; }).join(' → ')} → 總結 ${s['總結分鐘']} 分</span></li></ul></div>
     <nav class="vtabs noprint" aria-label="本節內容">${VIEWS.map(([k, t, d]) => `<button data-v="${k}" class="${k === v ? 'on' : ''}"><b>${t}</b><small>${d}</small></button>`).join('')}</nav>
@@ -370,7 +385,7 @@ Pages.assess = async function (id) {
   const { lesson: L } = await DATA.unit(id);
   const d = L['學生評量設計'] || {}, S = L['節次'];
   const used = (item) => S.filter((s) => (s['教師評量'] || []).includes(item) || (s['學生評量'] && (s['學生評量']['自評'] || []).concat(s['學生評量']['同儕'] || []).includes(item))).map((s) => s['節']);
-  const overview = S.some((s) => s['同儕計分']) ? `<div class="card"><h3>各節評量一覽</h3><div class="scroll"><table class="mini"><thead><tr><th>節</th><th>主題</th><th>同儕計分項目</th><th>計分方式</th><th>★★★ 門檻</th><th>iPad 自評</th></tr></thead><tbody>${S.map((s) => { const pc = s['同儕計分'] || {};
+  const overview = S.some((s) => s['同儕計分']) ? `<div class="card"><h3>各節評量一覽</h3><div class="scroll"><table class="mini"><thead><tr><th>節</th><th>主題</th><th>學生他評項目</th><th>計分方式</th><th>★★★ 門檻</th><th>iPad 自評</th></tr></thead><tbody>${S.map((s) => { const pc = s['同儕計分'] || {};
     const top = (pc['星級'] || []).find((x) => x['星'] === 3);
     return `<tr><td><a href="#/u/${id}/s/${s['節']}?v=assess">${s['節']}</a></td><td>${esc(s['主題'])}</td><td><b>${esc(pc['對應評量項目'] || '—')}</b></td><td>${pc['配對'] ? '觀察員一對一' : pc['計分員人數'] ? '每輪 ' + pc['計分員人數'] + ' 位' : '—'}，滿分 ${pc['滿分'] || '—'}</td><td>${top ? '≥ ' + top['門檻'] : '—'}</td><td>${esc(((s['學生評量'] || {})['自評'] || []).join('、'))}</td></tr>`; }).join('')}</tbody></table></div></div>` : '';
   const item = (r) => { const u = used(r['項目']);
@@ -402,9 +417,9 @@ Pages.go = async function () {
     ${cu ? `<div class="card"><div class="row" style="align-items:flex-start;gap:16px"><div id="qr-run" style="width:140px;flex:none"></div>
       <div style="flex:1;min-width:200px"><ol class="small"><li>手機掃左邊 QR code，或按下方按鈕。</li><li>第一次會要求登入 Google，請用<b>擁有這份試算表的帳號</b>。</li><li>後台可以：登記成績、課堂評分、同儕計分、教學紀錄、分組。</li></ol>
       <a class="btn" href="${esc(cu)}" target="_blank" rel="noopener">開啟教師後台</a></div></div></div>` : `<div class="notice warn">還沒設定教師後台網址。請到<a href="#/settings">設定</a>貼上。</div>`}
-    <h2>學生：iPad 自評</h2>
+    <h2>學生：iPad 他評與自評</h2>
     <div class="card"><div class="row"><label style="margin:0">班級代碼</label><input id="gcode" size="10" value="${esc(API.code())}" placeholder="例如 1234"><span class="small muted">會寫進 QR code，學生不用自己輸入。</span></div>
-      <p class="small muted">每一節課有一個 QR code。學生掃了之後：選班級 → 選組 → 選座號 → 自評。</p></div>
+      <p class="small muted">每一節課有一個 QR code。學生掃了之後：選班級 → 選「我來評同學」或「我的自評」→ 選組，照畫面做。</p></div>
     ${lessons.map(({ uid, L }) => `<details class="card" ${uid === store.get('cur_unit') ? 'open' : ''}><summary>${esc(L['單元名稱'])}</summary>
     <div class="grid">${L['節次'].map((s) => `<div class="card" style="text-align:center"><b>第 ${s['節']} 節</b><div class="small muted">${esc(s['主題'])}</div><div class="qrbox" data-u="${esc(uid)}" data-n="${s['節']}" style="width:160px;margin:8px auto"></div>
       <a class="btn sm ghost" href="#/eval/${uid}/${s['節']}${API.code() ? '?code=' + encodeURIComponent(API.code()) : ''}">預覽</a> <button class="btn sm ghost cp" data-u="${esc(uid)}" data-n="${s['節']}">複製連結</button></div>`).join('')}</div></details>`).join('')}
@@ -426,7 +441,7 @@ Pages.settings = async function () {
     html: `<h1>設定</h1><p class="muted">這些設定只存在這台裝置的瀏覽器；沒填就用網站預設值。</p>
     <div class="card"><label>Apps Script 網頁應用程式網址（學生端）</label><input id="u" style="width:100%" value="${esc(store.get('api_url', ''))}" placeholder="${esc((window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL) || 'https://script.google.com/macros/s/…/exec')}">
       <label>教師後台網址（部署成「只有我自己」的 /exec 網址）</label><input id="cu" style="width:100%" value="${esc(store.get('console_url', ''))}" placeholder="${esc((window.APP_CONFIG && window.APP_CONFIG.TEACHER_CONSOLE_URL) || 'https://script.google.com/macros/s/…/exec')}">
-      <label>班級代碼（學生自評連結與上課進度用）</label><input id="cc" value="${esc(API.code())}">
+      <label>班級代碼（學生評分連結與上課進度用）</label><input id="cc" value="${esc(API.code())}">
       <div class="row" style="margin-top:12px"><button class="btn" id="save">儲存</button><button class="btn ghost" id="test">測試連線</button><span id="r" class="small muted"></span></div></div>
     <p class="small muted">後端建置步驟見專案內 <code>網站/appscript/README.md</code>。</p>`,
     after: () => {

@@ -93,7 +93,7 @@ function doPost(e) {
     const req = JSON.parse(e.postData.contents);
     const p = req.payload || {};
     const studentOK = !!req.classCode && req.classCode === PropertiesService.getScriptProperties().getProperty('CLASS_CODE');
-    const studentActions = { roster: rosterForStudents_, unitGroups: unitGroupsForStudents_, submitAssessment: submitAssessment_, progress: progressForStudents_ };
+    const studentActions = { roster: rosterForStudents_, unitGroups: unitGroupsForStudents_, submitAssessment: submitAssessment_, submitPeer: submitPeer_, progress: progressForStudents_ };
     if (req.action === 'ping') return out({ ok: true, data: { role: studentOK ? 'student' : 'none' } });
     if (studentActions[req.action] && studentOK) return out({ ok: true, data: studentActions[req.action](p) });
     return out({ ok: false, error: '沒有權限或未知的動作：' + req.action });
@@ -440,6 +440,31 @@ function tc_savePeerScores(p) {
     replaceRows_(SHEET.peer, function (o) { return o.單元 === p.單元 && Number(o.節) === Number(p.節) && o.班級 === p.班級 && String(o.組別) === String(p.組別); }, add);
   } finally { lock.releaseLock(); }
   return tc_getPeerScores(p);
+}
+
+/** 學生他評（iPad）：一位計分員替一位同學評一次＝一列。同一輪、同一組計分員與受評者重送＝更正那一列，其他列不動。
+ *  兩個座號都必須在後台「組員設定」的名單裡；總分由這裡加總，不採用平板送來的總分。 */
+function submitPeer_(p) {
+  const bad = function (m) { throw new Error('計分資料不正確：' + m); };
+  const sec = Number(p.節), rd = Number(p.輪), s = Number(p.計分員座號), b = Number(p.打者座號), g = String(p.組別), items = p.項目分數;
+  if (!p.單元 || !(sec > 0) || !(rd > 0) || rd > 12) bad('缺少單元、節次或輪次');
+  if (CLASSES.indexOf(p.班級) < 0) bad('班級');
+  if (!Array.isArray(items) || !items.length || items.length > 8 || items.some(function (x) { return [0, 1, 2, 3].indexOf(x) < 0; })) bad('項目分數');
+  if (s === b) bad('不能評自己');
+  const mem = unitGroupsForStudents_({ 單元: p.單元 }).filter(function (r) { return r.班級 === p.班級; });
+  if (!mem.some(function (r) { return r.座號 === b && r.組別 === g; })) bad('受評者不在 ' + g + ' 組');
+  if (!mem.some(function (r) { return r.座號 === s; })) bad('計分員不在分組名單');
+  const rec = [now_(), p.單元, sec, p.班級, g, rd, s, b, JSON.stringify(items), items.reduce(function (a, x) { return a + x; }, 0)];
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = ensure_(SHEET.peer), v = sh.getDataRange().getValues(); let at = 0;
+    for (let i = 1; i < v.length; i++) {
+      const r = v[i];
+      if (r[1] === p.單元 && Number(r[2]) === sec && r[3] === p.班級 && String(r[4]) === g && Number(r[5]) === rd && Number(r[6]) === s && Number(r[7]) === b) { at = i + 1; break; }
+    }
+    if (at) sh.getRange(at, 1, 1, rec.length).setValues([rec]); else sh.appendRow(rec);
+  } finally { lock.releaseLock(); }
+  return { saved: true };
 }
 
 /* ---------- 教學紀錄（每節課後的觀察日誌＋省思）：同一單元／節／班級／日期一筆，重存＝更正 ---------- */
