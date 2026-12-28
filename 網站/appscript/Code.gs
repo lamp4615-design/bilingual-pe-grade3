@@ -253,7 +253,7 @@ function saveScores_(p) {
   const items = p.items || [], h = HEADERS[SHEET.scores];
   items.forEach(function (it) {
     const v = Number(it.成績);
-    if (!(v > 0 && v < 1000)) throw new Error('座號 ' + it.座號 + ' 的成績必須是大於 0 的數字');
+    if (it.成績 === '' || it.成績 == null || !(v >= 0 && v < 1000)) throw new Error('座號 ' + it.座號 + ' 的成績必須是 0 到 999 的數字');   // 跳繩「一下都沒跳起來」＝ 0，所以 0 可以
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(it.日期))) throw new Error('日期格式必須是 YYYY-MM-DD');
     if (!it.項目) throw new Error('缺少項目');
     if (CLASSES.indexOf(it.班級) < 0) throw new Error('班級必須是 ' + CLASSES.join(' 或 '));
