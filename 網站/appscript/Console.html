@@ -240,6 +240,13 @@ function coverage(pc, memb, rows) {
   return { by, total: all.length, done: all.filter(has).length };
 }
 const membOf = (list) => { const m = {}; list.forEach((r) => { (m[r['組別']] = m[r['組別']] || {})[r['組內編號']] = r['座號']; }); return m; };
+// 「今天」頁下方的體育成績入口（和教案資料無關，所以讀不到教案時也照樣顯示）
+const peBlock = () => '<h2>體育成績</h2><div class="todo"><div class="card"><h3><span>登記成績</span></h3><div class="small">跑步、立定跳遠、跳繩。跳繩由小幫手輸入「跳了幾下」，自動換算得分與等第。</div>' +
+  '<div class="row"><button class="btn sm" data-goto="rec">登記成績</button><button class="btn sm ghost" data-rec="' + esc(JUMP_EVENTS[0].name) + '">登記跳繩成績</button><button class="btn sm ghost" data-goto="view">成績總覽</button></div></div></div>';
+function bindPe(cls) {
+  $$('[data-goto]').forEach((b) => { b.onclick = () => { useCtx(b.dataset.goto); go(b.dataset.goto); }; });
+  $$('[data-rec]').forEach((b) => { b.onclick = () => { S.rec.item = b.dataset.rec; S.rec.cls = cls; go('rec'); }; });
+}
 async function viewToday() {
   const c = S.ctx; c.cls = S.classes.includes(c.cls) ? c.cls : S.classes[0];
   let us, L;
@@ -247,7 +254,7 @@ async function viewToday() {
     us = await unitList();
     if (!us.some((u) => u.id === c.uid)) { const withPeer = await peerUnits(); c.uid = (withPeer[0] ? withPeer[0].u : us[us.length - 1]).id; c.sec = null; }
     L = await lessonData(c.uid);
-  } catch (e) { $('#main').innerHTML = '<div class="notice">讀不到教案資料（' + esc(e.message) + '）。請確認網站可以開啟。</div>'; return; }
+  } catch (e) { $('#main').innerHTML = '<div class="notice">讀不到教案資料（' + esc(e.message) + '）。請確認網站可以開啟。</div>' + peBlock(); bindPe(c.cls); return; }
   const unit = L['課程名稱'], cls = c.cls, secs = L['節次'];
   const all = await journalsOf(unit, cls, true), last = all[all.length - 1];
   let why = '';
@@ -287,12 +294,12 @@ async function viewToday() {
     '<div class="row" style="margin-top:10px">' + siteLink(c.uid, c.sec, 'flow') + '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(SITE + '#/eval/' + c.uid + '/' + c.sec) + '">預覽學生 iPad 頁 ↗</a></div></div>' +
     (p && p['下次複習'] ? '<div class="notice small"><b>上次記下要複習</b>（第 ' + p['節'] + ' 節）：' + esc(p['下次複習']) + '</div>' : '') +
     '<h2>第 ' + c.sec + ' 節的待辦（' + esc(cls) + '）</h2><div class="todo">' + cards.join('') + '</div>' +
-    '<p class="small muted" style="margin-top:10px">學生自評（不算分數）：' + (selfN ? selfN + ' 位已送出' : '還沒有') + '　<button class="btn sm ghost" id="trf">重新整理</button></p>';
+    '<p class="small muted" style="margin-top:10px">學生自評（不算分數）：' + (selfN ? selfN + ' 位已送出' : '還沒有') + '　<button class="btn sm ghost" id="trf">重新整理</button></p>' + peBlock();
   $('#tc').onchange = (e) => { c.cls = e.target.value; c.sec = null; viewToday(); };
   $('#tu').onchange = (e) => { c.uid = e.target.value; c.sec = null; viewToday(); };
   $('#ts').onchange = (e) => { c.sec = Number(e.target.value); viewToday(); };
   $('#trf').onclick = () => viewToday();
-  $$('[data-goto]').forEach((b) => { b.onclick = () => { useCtx(b.dataset.goto); go(b.dataset.goto); }; });
+  bindPe(cls);
 }
 
 /* ===== 1. 登記成績 ===== */
@@ -1326,6 +1333,7 @@ Promise.all([run('tc_init'), urlParams()]).then(([d, q]) => {
   if (q.unit) { S.grade.uid = q.unit; S.peer.uid = q.unit; S.jrn.uid = q.unit; }
   if (sec) { S.grade.sec = sec; S.peer.sec = sec; S.jrn.sec = sec; S.jrn.date = null; S.jrn.mode = 'edit'; }
   if (cls) { S.grade.cls = cls; S.peer.cls = cls; S.jrn.cls = cls; S.rec.cls = cls; }
+  if (ITEMS.some((i) => i.name === q.item)) S.rec.item = q.item;               // 網站的「登記跳繩成績」捷徑：直接選好項目
   S.ctx = { uid: q.unit || '', sec, cls: cls || S.classes[0] };
   go(['today', 'rec', 'grade', 'peer', 'jrn', 'view', 'stu', 'evt', 'grp', 'ros'].includes(q.tab) ? q.tab : 'today');
 })

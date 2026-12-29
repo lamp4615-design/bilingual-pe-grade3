@@ -140,6 +140,12 @@ ul.facts li > b { color: var(--muted); font-size: .84rem; font-weight: 700; }
 .tile.sug { border: 2px solid var(--brand); } .tile.sug .no { background: var(--brand); color: var(--brand-ink); }
 .tile:hover { border-color: var(--brand); }
 .quick { margin-top: 18px; }
+/* 老師後台（另開分頁）的入口：導覽列與首頁都用同一種外觀，和網站內的頁面分開 */
+nav a.ext { color: var(--brand); border: 1px solid var(--brand-soft); font-weight: 700; }
+nav a.ext.first { margin-left: 10px; }
+.tools { border-left: 6px solid var(--brand); margin-top: 18px; }
+.tools .h-sm { margin-top: 0; }
+.tools .grp { margin: 8px 0 0; } .tools .grp > .small { display: block; margin-bottom: 4px; }
 /* 單元 */
 .ucard { display: block; text-decoration: none; color: inherit; } .ucard h3 { margin-top: 0; }
 ol.mini-list { margin: 8px 0 0; padding-left: 1.4em; columns: 2; column-gap: 18px; } ol.mini-list li { break-inside: avoid; }

@@ -1,7 +1,7 @@
 /* 各頁面：每個函式回傳 {html, after()}。
    資訊架構（老師上課前的使用順序）：
    首頁「今天上哪一節」→ 單節頁（本節重點＋五個分頁：上課流程／語詞口令／場地器材／評量／目標課綱）
-   單元頁（概覽／各節／語詞／評量／課綱）；課堂入口（QR code）；教師後台（另開，資料共用同一份教案） */
+   單元頁（概覽／各節／語詞／評量／課綱）；QR code 頁；教師後台（另開，資料共用同一份教案） */
 const Pages = {};
 
 /* ---------- 共用小工具 ---------- */
@@ -70,6 +70,12 @@ function consoleLink(tab, uid, sec, label, cls) {
   const q = `tab=${tab}&unit=${encodeURIComponent(uid)}${sec ? '&sec=' + sec : ''}${store.get('cur_class', '') ? '&cls=' + encodeURIComponent(store.get('cur_class', '')) : ''}`;
   return `<a class="btn sm ${cls || 'ghost'}" href="${esc(u + (u.includes('?') ? '&' : '?') + q)}" target="_blank" rel="noopener">${label} ↗</a>`;
 }
+/* 教師後台的按鈕（另開分頁）：q 是後台網址的參數，例如 'tab=rec'；沒設定後台網址就不顯示 */
+function consoleBtn(q, label, primary) {
+  const u = API.consoleUrl(); if (!u) return '';
+  return `<a class="btn ${primary ? '' : 'ghost'}" href="${esc(u + (u.includes('?') ? '&' : '?') + q)}" target="_blank" rel="noopener">${label} ↗</a>`;
+}
+const consoleQ = (tab, uid, sec) => `tab=${tab}&unit=${encodeURIComponent(uid)}${sec ? '&sec=' + sec : ''}${store.get('cur_class', '') ? '&cls=' + encodeURIComponent(store.get('cur_class', '')) : ''}`;
 /* 上課進度：教師後台「教學紀錄」（後端 progress 動作）；讀不到就回傳 null */
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('逾時')), ms))]);   // 後端慢時首頁不要卡住
 let _prog = null, _progAt = 0;
@@ -125,10 +131,14 @@ Pages.home = async function () {
         <span class="btn">開始備課 →</span></a>
       <h2 class="h-sm">全部節次 <span class="small muted">${prog ? '✓ 已上完　◐ 部分完成（來自教師後台的教學紀錄）' : '上課進度要在教師後台「教學紀錄」登記後才會顯示'}</span></h2>
       <div class="tiles">${S.map(tile).join('')}</div>
+      ${API.consoleUrl() ? `<div class="card tools">
+        <h2 class="h-sm">下課後：教師後台 <span class="small muted">另開分頁，用你的 Google 帳號登入</span></h2>
+        <div class="grp"><span class="small muted">體育成績（跑步、跳遠、跳繩…）</span><div class="row">${consoleBtn('tab=rec', '登記成績', true)}${consoleBtn('tab=view', '成績總覽')}</div></div>
+        <div class="grp"><span class="small muted">第 ${s['節']} 節（${esc(L['課程名稱'])}）</span><div class="row">${pc ? consoleBtn(consoleQ('peer', uid, s['節']), '看他評結果') : ''}${consoleBtn(consoleQ('grade', uid, s['節']), '課堂評分')}${consoleBtn(consoleQ('jrn', uid, last ? last['節'] : s['節']), '教學紀錄')}</div></div>
+      </div>` : ''}
       <div class="row quick">
         <a class="btn ghost" href="#/u/${uid}">${esc(L['課程名稱'])}單元總覽</a>
-        <a class="btn ghost" href="#/go">課堂入口（學生 QR code）</a>
-        ${consoleLink('jrn', uid, last ? last['節'] : sug, '教學紀錄')}
+        <a class="btn ghost" href="#/go">QR code（學生 iPad、老師手機）</a>
       </div></section>`,
     after: () => {
       $$('[data-unit]').forEach((b) => { b.onclick = () => { store.set('cur_unit', b.dataset.unit); route(); }; });
@@ -412,7 +422,7 @@ Pages.assess = async function (id) {
   };
 };
 
-/* ---------- 課堂入口：手機／平板開哪個網址、QR code ---------- */
+/* ---------- QR code 頁：手機／平板開哪個網址、QR code ---------- */
 const qrSvg = (text, cell) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell || 4, margin: 2, scalable: true }); };
 Pages.go = async function () {
   const units = await DATA.units();
@@ -421,11 +431,13 @@ Pages.go = async function () {
   const base = location.href.split('#')[0];
   const cu = API.consoleUrl();
   return {
-    html: `<h1>課堂入口</h1><p class="muted">上課時，用手機或平板掃 QR code 就能開啟。</p>
+    html: `<h1>QR code</h1><p class="muted">上課時，用手機或平板掃 QR code 就能開啟：老師開教師後台、學生開 iPad 他評與自評。</p>
     <h2>老師：教師後台（手機或電腦）</h2>
     ${cu ? `<div class="card"><div class="row" style="align-items:flex-start;gap:16px"><div id="qr-run" style="width:140px;flex:none"></div>
-      <div style="flex:1;min-width:200px"><ol class="small"><li>手機掃左邊 QR code，或按下方按鈕。</li><li>第一次會要求登入 Google，請用<b>擁有這份試算表的帳號</b>。</li><li>後台可以：登記成績、課堂評分、同儕計分、教學紀錄、分組。</li></ol>
-      <a class="btn" href="${esc(cu)}" target="_blank" rel="noopener">開啟教師後台</a></div></div></div>` : `<div class="notice warn">還沒設定教師後台網址。請到<a href="#/settings">設定</a>貼上。</div>`}
+      <div style="flex:1;min-width:200px"><ol class="small"><li>手機掃左邊 QR code，或按下方按鈕。</li><li>第一次會要求登入 Google，請用<b>擁有這份試算表的帳號</b>。</li><li>後台可以：登記成績（含跳繩）、課堂評分、同儕計分、教學紀錄、分組。</li></ol>
+      <div class="row"><a class="btn" href="${esc(cu)}" target="_blank" rel="noopener">開啟教師後台</a>
+      <a class="btn ghost" href="${esc(cu + (cu.includes('?') ? '&' : '?') + 'tab=rec&item=' + encodeURIComponent('跳繩-跑步跳(1分鐘)'))}" target="_blank" rel="noopener">登記跳繩成績 ↗</a></div>
+      <p class="small muted">「登記跳繩成績」會直接開到<b>體育成績 → 登記成績</b>，項目已選好跑步跳；要換項目（開叉跳、團體…）用畫面上的「項目」選單。給小幫手用時，請用你的 iPad／手機（要登入你的 Google 帳號）。</p></div></div></div>` : `<div class="notice warn">還沒設定教師後台網址。請到<a href="#/settings">設定</a>貼上。</div>`}
     <h2>學生：iPad 他評與自評</h2>
     <div class="card"><div class="row"><label style="margin:0">班級代碼</label><input id="gcode" size="10" value="${esc(API.code())}" placeholder="例如 1234"><span class="small muted">會寫進 QR code，學生不用自己輸入。</span></div>
       <p class="small muted">每一節課有一個 QR code。學生掃了之後：選班級 → 選「我來評同學」或「我的自評」→ 選組，照畫面做。</p></div>
