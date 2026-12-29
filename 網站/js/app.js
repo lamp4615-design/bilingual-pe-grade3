@@ -40,6 +40,5 @@ setInterval(() => { if (Eval.pending()) Eval.flush(); }, 30000);      // 還有�
 route();
 
 // 有設定教師後台網址時，導覽列多一個連結（另開分頁；登入的是 Google 帳號，不是網站密碼）
-// 「登記成績」放在教師後台裡，所以導覽列直接放一個捷徑，一點就開到登記成績（含跳繩）
-(() => { const u = API.consoleUrl(); if (!u) return; const add = (href, text, first) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'ext' + (first ? ' first' : ''); a.textContent = text; $('#nav').insertBefore(a, $('#nav .gear')); };
-  add(u + (u.includes('?') ? '&' : '?') + 'tab=rec', '登記成績 ↗', true); add(u, '教師後台 ↗'); })();
+// 「登記成績」放在教師後台裡；跳繩的登記入口與得分對照表一覽在站內「跳繩成績」頁（#/jump），這裡只放教師後台的捷徑
+(() => { const u = API.consoleUrl(); if (!u) return; const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.className = 'ext first'; a.textContent = '教師後台 ↗'; $('#nav').insertBefore(a, $('#nav .gear')); })();

@@ -83,6 +83,7 @@ th.sortable { cursor:pointer; user-select:none; } th.sortable:hover { color:var(
 .jtbl td.jsc { font-size:1.15rem; font-weight:800; min-width:3.5em; }
 .jsum { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-top:10px; font-size:.92rem; }
 .jref td, .jref th { padding:2px 8px; font-size:.85rem; text-align:center; }
+.jref th.cur, .jref td.cur { background:var(--brand-soft); font-weight:800; } .jref tr.top > * { border-top:2px solid var(--line); } .jref th { white-space:nowrap; } .jref { width:auto; margin:6px 0; }
 .jbar { position:sticky; bottom:0; z-index:2; background:var(--surface); border-top:1px solid var(--line); margin:10px -16px -4px; padding:8px 16px 10px; }
 .jbar .jsum { margin:0 0 6px; } .jsum:empty { display:none; }
 .jtbl { width:auto; min-width:min(100%,440px); } .jtbl th, .jtbl td { padding:6px 12px 6px 8px; } .jtbl th { white-space:nowrap; }
@@ -143,6 +144,14 @@ const jumpDist = (it, vals) => { const n = {}; vals.forEach((v) => { const j = j
 const jumpChip = (it, reps) => { const j = jumpOf(it, reps); return j ? '<span class="jt ' + j.tier.c + '">' + j.tier.k + '</span>' : ''; };
 // 各等第「最少要跳幾下」（取該等第最低分那一列）
 const jumpCuts = (it) => JUMP_TIERS.map((t) => { const lowest = JUMP_SCORES.filter((s) => s >= t.min && (t.k === '待加強' ? s >= 10 : true)).pop(); return { tier: t, score: lowest, reps: it.jump[JUMP_SCORES.indexOf(lowest)] }; });
+// 整張對照表一覽：全部跳繩項目並排，目前這個項目的那一欄標色；同一等第的列合併成一格
+const jumpTable = (cur) => {
+  const ev = ITEMS.filter((i) => i.jump), cn = (i) => i.name.replace('跳繩-', '');
+  const head = ev.map((i) => '<th class="' + (i === cur ? 'cur' : '') + '">' + esc(cn(i)) + '</th>').join('');
+  const body = JUMP_SCORES.map((s, k) => { const t = tierOf(s), first = k === 0 || tierOf(JUMP_SCORES[k - 1]).k !== t.k;
+    return '<tr' + (first ? ' class="top"' : '') + '>' + (first ? '<td rowspan="' + JUMP_SCORES.filter((x) => tierOf(x).k === t.k).length + '"><span class="jt ' + t.c + '">' + t.k + '</span></td>' : '') + '<th>' + s + '</th>' + ev.map((i) => '<td class="' + (i === cur ? 'cur' : '') + '">' + i.jump[k] + '</td>').join('') + '</tr>'; }).join('');
+  return '<div class="scroll"><table class="jref"><thead><tr><th>等第</th><th>得分</th>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+};
 const itemOpts = (cur) => '<optgroup label="跑步／跳遠">' + optList(ITEMS.filter((i) => !i.jump).map((i) => i.name), cur) + '</optgroup><optgroup label="跳繩（普及化跳繩）">' + optList(ITEMS.filter((i) => i.jump).map((i) => i.name), cur) + '</optgroup>';
 const METHODS = {
   balanced: { label: '能力均衡（蛇行）', hint: '每組都有快有慢、整體實力相當。適合接力比賽，比賽才公平。', needsValue: true },
@@ -333,7 +342,8 @@ async function viewRec() {
         '<tr><td><b>' + r['座號'] + '</b></td><td>' + r['隊'] + '</td><td>' + inp('data-no', r['座號'], cur[r['座號']]) + '</td>' + tail + '</tr>').join('') + '</tbody></table>';
     } else {
       // 跳繩：輸入「跳了幾下」，右邊即時換算成得分與等第（金質／銀質／銅質／中等／待加強）
-      $('#jcut').innerHTML = '<div class="jcut"><b>各等第最少要：</b>' + jumpCuts(it).map((c) => '<span><span class="jt ' + c.tier.c + '">' + c.tier.k + '</span> ' + c.reps + ' 下</span>').join('') + '</div>';
+      $('#jcut').innerHTML = '<div class="jcut"><b>各等第最少要：</b>' + jumpCuts(it).map((c) => '<span><span class="jt ' + c.tier.c + '">' + c.tier.k + '</span> ' + c.reps + ' 下</span>').join('') + '<button class="btn sm ghost" id="jgo">看對照表一覽 ↓</button></div>';
+      $('#jgo').onclick = () => { const d = $('#jref details'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
       $('#note').textContent = '怎麼用：點座號那一列的格子，填「跳了幾下」，按「下一位」換下一格；全部填完按「儲存」。空白＝沒測（缺席）；0＝有測但一下都沒跳起來。填錯座號？把那一格清空再儲存，就會刪除那一筆（會先問你）。同一天同一次重存＝更正。';
       const head = '<th>下</th><th>得分</th><th>等第</th><th></th>';
       if (it.team) {
@@ -346,8 +356,7 @@ async function viewRec() {
         $('#tbl').innerHTML = '<table class="jtbl"><thead><tr><th>座號</th><th>隊</th>' + head + '</tr></thead><tbody>' + ro.map((r) =>
           '<tr><td><b>' + r['座號'] + '</b>' + (r['暱稱'] ? ' <span class="small muted">' + esc(r['暱稱']) + '</span>' : '') + '</td><td>' + r['隊'] + '</td><td>' + inp('data-no', r['座號'], cur[r['座號']]) + '</td>' + tail + '</tr>').join('') + '</tbody></table>';
       }
-      $('#jref').innerHTML = '<details style="margin-top:10px"><summary>看這個項目的完整對照表</summary><div class="scroll"><table class="jref"><thead><tr><th>等第</th><th>得分</th><th>最少要跳</th></tr></thead><tbody>' +
-        JUMP_SCORES.map((s, i) => '<tr><td><span class="jt ' + tierOf(s).c + '">' + tierOf(s).k + '</span></td><td>' + s + '</td><td><b>' + it.jump[i] + '</b> 下</td></tr>').join('') + '</tbody></table></div>' +
+      $('#jref').innerHTML = '<details open style="margin-top:14px"><summary><b>跳繩得分對照表一覽</b>　<span class="small muted">（全部項目；你現在登記的「' + esc(it.name.replace('跳繩-', '')) + '」那一欄有標色）</span></summary>' + jumpTable(it) +
         '<p class="small muted">對照表來源：臺中市 104 學年度普及化跳繩決賽成績編製。次數達到某一列的次數，就得到那一列的分數；連 10 分那列都沒達到，記 0 分。</p></details>';
     }
     saved = {}; $$('.sec').forEach((x) => { if (x.value.trim() !== '') saved[kOf(x)] = x.value.trim(); });

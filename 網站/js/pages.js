@@ -71,9 +71,10 @@ function consoleLink(tab, uid, sec, label, cls) {
   return `<a class="btn sm ${cls || 'ghost'}" href="${esc(u + (u.includes('?') ? '&' : '?') + q)}" target="_blank" rel="noopener">${label} ↗</a>`;
 }
 /* 教師後台的按鈕（另開分頁）：q 是後台網址的參數，例如 'tab=rec'；沒設定後台網址就不顯示 */
+const consoleHref = (q) => { const u = API.consoleUrl(); return u ? u + (u.includes('?') ? '&' : '?') + q : ''; };
 function consoleBtn(q, label, primary) {
   const u = API.consoleUrl(); if (!u) return '';
-  return `<a class="btn ${primary ? '' : 'ghost'}" href="${esc(u + (u.includes('?') ? '&' : '?') + q)}" target="_blank" rel="noopener">${label} ↗</a>`;
+  return `<a class="btn ${primary ? '' : 'ghost'}" href="${esc(consoleHref(q))}" target="_blank" rel="noopener">${label} ↗</a>`;
 }
 const consoleQ = (tab, uid, sec) => `tab=${tab}&unit=${encodeURIComponent(uid)}${sec ? '&sec=' + sec : ''}${store.get('cur_class', '') ? '&cls=' + encodeURIComponent(store.get('cur_class', '')) : ''}`;
 /* 上課進度：教師後台「教學紀錄」（後端 progress 動作）；讀不到就回傳 null */
@@ -133,7 +134,7 @@ Pages.home = async function () {
       <div class="tiles">${S.map(tile).join('')}</div>
       ${API.consoleUrl() ? `<div class="card tools">
         <h2 class="h-sm">下課後：教師後台 <span class="small muted">另開分頁，用你的 Google 帳號登入</span></h2>
-        <div class="grp"><span class="small muted">體育成績（跑步、跳遠、跳繩…）</span><div class="row">${consoleBtn('tab=rec', '登記成績', true)}${consoleBtn('tab=view', '成績總覽')}</div></div>
+        <div class="grp"><span class="small muted">體育成績（跑步、跳遠、跳繩…）</span><div class="row">${consoleBtn('tab=rec', '登記成績', true)}${consoleBtn('tab=view', '成績總覽')}<a class="btn ghost" href="#/jump">跳繩得分對照表一覽 →</a></div></div>
         <div class="grp"><span class="small muted">第 ${s['節']} 節（${esc(L['課程名稱'])}）</span><div class="row">${pc ? consoleBtn(consoleQ('peer', uid, s['節']), '看他評結果') : ''}${consoleBtn(consoleQ('grade', uid, s['節']), '課堂評分')}${consoleBtn(consoleQ('jrn', uid, last ? last['節'] : s['節']), '教學紀錄')}</div></div>
       </div>` : ''}
       <div class="row quick">
@@ -144,6 +145,37 @@ Pages.home = async function () {
       $$('[data-unit]').forEach((b) => { b.onclick = () => { store.set('cur_unit', b.dataset.unit); route(); }; });
       if ($('#cls')) $('#cls').onchange = (e) => { store.set('cur_class', e.target.value); route(); };
     }
+  };
+};
+
+/* ---------- 跳繩成績：普及化跳繩得分對照表一覽 ＋ 登記入口 ----------
+   對照表是公開資料（不含學生）；真正「登記」在教師後台（要 Google 登入），這裡每個項目一顆按鈕直接開到該項目。 */
+Pages.jump = async function () {
+  const E = JUMP.events, rows = JUMP.scores, tierName = (s) => JUMP.tierOf(s).k;
+  const reg = (e) => consoleBtn('tab=rec&item=' + encodeURIComponent(e.name), `${e.short}　<small>${e.sub}</small>`, true);
+  const head = E.map((e) => `<th scope="col"><b>${e.short}</b><small>${e.sub}</small>${API.consoleUrl() ? `<a class="noprint" href="${esc(consoleHref('tab=rec&item=' + encodeURIComponent(e.name)))}" target="_blank" rel="noopener">登記 ↗</a>` : ''}</th>`).join('');
+  const ex = 90, exI = E[0].col.findIndex((t) => ex >= t), exScore = JUMP.scores[exI], exTier = JUMP.tierOf(exScore);
+  const body = rows.map((s, i) => {
+    const t = JUMP.tierOf(s), first = i === 0 || tierName(rows[i - 1]) !== t.k, span = rows.filter((x) => tierName(x) === t.k).length;
+    return `<tr class="${first ? 'tier-top' : ''}">${first ? `<td rowspan="${span}" class="tcell"><span class="jt ${t.c}">${t.k}</span></td>` : ''}<th scope="row">${s}</th>${E.map((e) => `<td>${e.col[i]}</td>`).join('')}</tr>`;
+  }).join('');
+  const hasConsole = !!API.consoleUrl();
+  return {
+    html: `<h1>跳繩成績</h1>
+      <p class="muted">普及化跳繩各單項計次得分對照表（臺中市 104 學年度）。<b>次數達到某一列的數字，就得到那一列的分數</b>；連 10 分那列都沒達到，記 0 分（待加強）。</p>
+      <div class="card tools">
+        <h2 class="h-sm">登記成績 <span class="small muted">${hasConsole ? '選項目，另開教師後台（用你的 Google 帳號登入）。小幫手數次數，用你的 iPad／手機登記。' : ''}</span></h2>
+        ${hasConsole ? `<div class="grp"><span class="small muted">個人</span><div class="row">${E.filter((e) => !e.team).map(reg).join('')}</div></div>
+        <div class="grp"><span class="small muted">團體（一隊填一個數字）</span><div class="row">${E.filter((e) => e.team).map(reg).join('')}</div></div>
+        <div class="grp"><div class="row">${consoleBtn('tab=view', '成績總覽（含得分、等第）')}</div></div>`
+        : '<p class="small muted">還沒設定教師後台網址：到 ⚙ 設定貼上網址，這裡就會出現登記按鈕。</p>'}
+      </div>
+      <h2 class="h-sm">得分對照表一覽 <button class="btn sm ghost noprint" id="jprint">列印這張表</button></h2>
+      <div class="card scroll"><table class="jtab">
+        <thead><tr><th rowspan="2" scope="col">等第</th><th rowspan="2" scope="col">得分</th><th colspan="4" class="g1">個人（跳了幾下）</th><th colspan="2" class="g1">團體（一隊共幾下）</th></tr><tr>${head}</tr></thead>
+        <tbody>${body}</tbody></table></div>
+      <p class="small muted">怎麼看：以${E[0].short}為例，跳了 ${ex} 下 → 由上往下找，第一個「不超過 ${ex}」的次數是 ${E[0].col[exI]}，得 <b>${exScore} 分</b>（${exTier.k}）。</p>`,
+    after: () => { if ($('#jprint')) $('#jprint').onclick = () => window.print(); }
   };
 };
 

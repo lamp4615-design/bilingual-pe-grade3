@@ -146,6 +146,23 @@ nav a.ext.first { margin-left: 10px; }
 .tools { border-left: 6px solid var(--brand); margin-top: 18px; }
 .tools .h-sm { margin-top: 0; }
 .tools .grp { margin: 8px 0 0; } .tools .grp > .small { display: block; margin-bottom: 4px; }
+/* 跳繩得分對照表一覽（#/jump）；等第色與後台 Console.html 的 .jt 一致 */
+.jt { display: inline-block; padding: 1px 10px; border-radius: 99px; font-size: .82rem; font-weight: 800; white-space: nowrap; }
+.jt.g { background: #ffd700; color: #4a3b00; } .jt.s { background: #d4d4d4; color: #2b2b2b; } .jt.b { background: #c8782a; color: #fff; } .jt.m { background: #a8dc6e; color: #1f3d0a; } .jt.w { background: #ffc9b8; color: #7a2410; }
+.btn small { font-weight: 500; opacity: .85; }
+.jtab { width: 100%; min-width: 560px; font-variant-numeric: tabular-nums; }
+.jtab th, .jtab td { text-align: center; padding: 4px 8px; vertical-align: middle; }
+.jtab thead th { color: var(--ink); vertical-align: bottom; border-bottom: 2px solid var(--muted); }
+.jtab thead th small { display: block; font-weight: 500; color: var(--muted); font-size: .76rem; }
+.jtab thead th a { display: block; font-size: .78rem; font-weight: 700; margin-top: 2px; }
+.jtab thead th.g1 { border-bottom: 1px solid var(--line); }
+.jtab tbody th { color: var(--ink); font-size: .95rem; background: var(--brand-soft); white-space: nowrap; }
+.jtab thead th:first-child, .jtab thead th:nth-child(2) { white-space: nowrap; }
+.jtab tbody td { font-size: 1rem; }
+.jtab tr.tier-top > * { border-top: 2px solid var(--muted); }
+.jtab tbody tr:first-child > * { border-top: 0; }
+.jtab .tcell { border-right: 1px solid var(--line); }
+@media print { .jtab { min-width: 0; font-size: .8rem; } .jtab th, .jtab td { padding: 1px 6px; } .jtab thead th a { display: none; } }
 /* 單元 */
 .ucard { display: block; text-decoration: none; color: inherit; } .ucard h3 { margin-top: 0; }
 ol.mini-list { margin: 8px 0 0; padding-left: 1.4em; columns: 2; column-gap: 18px; } ol.mini-list li { break-inside: avoid; }
