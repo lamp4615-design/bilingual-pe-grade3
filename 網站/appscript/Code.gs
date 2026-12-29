@@ -274,11 +274,30 @@ function saveScores_(p) {
   } finally { lock.releaseLock(); }
   return getScores_({ '項目': items.length ? items[0].項目 : '', '班級': items.length ? items[0].班級 : '' });
 }
+// 刪除登記錯的成績：keys 每筆＝{日期, 班級, 項目, 座號, 次別}，只刪完全對得上的那一筆。回傳該項目、該班剩下的成績。
+function deleteScores_(p) {
+  const keys = p.keys || [];
+  keys.forEach(function (k) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(k.日期))) throw new Error('日期格式必須是 YYYY-MM-DD');
+    if (!k.項目) throw new Error('缺少項目');
+    if (CLASSES.indexOf(k.班級) < 0) throw new Error('班級必須是 ' + CLASSES.join(' 或 '));
+  });
+  const key = function (d, c, i, s, t) { return [d, c, i, Number(s), Number(t)].join('|'); };
+  const want = {}; keys.forEach(function (k) { want[key(k.日期, k.班級, k.項目, k.座號, k.次別 || 1)] = true; });
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh = sheet_(SHEET.scores), at = [];
+    scoreRows_().forEach(function (r, i) { if (want[key(r['日期'], r['班級'], r['項目'], r['座號'], r['次別'])]) at.push(i + 2); });
+    at.sort(function (a, b) { return b - a; }).forEach(function (n) { sh.deleteRow(n); });   // 由下往上刪，列號才不會跑掉
+  } finally { lock.releaseLock(); }
+  return getScores_({ '項目': keys.length ? keys[0].項目 : '', '班級': keys.length ? keys[0].班級 : '' });
+}
 
 /* ---------- 教師後台（Console.html 以 google.script.run 呼叫；每個都先確認是擁有者） ---------- */
 function tc_init() { assertOwner_(); return { roster: roster_(), classes: CLASSES }; }
 function tc_getScores(item) { assertOwner_(); return getScores_({ '項目': item }); }
 function tc_saveScores(items) { assertOwner_(); return saveScores_({ items: items }); }
+function tc_deleteScores(keys) { assertOwner_(); return deleteScores_({ keys: keys }); }
 function tc_saveRoster(cls, roster) { assertOwner_(); return saveRoster_({ '班級': cls, roster: roster }); }
 /* 每位學生的自評／同儕評量原始紀錄（一筆一列，由後台自己整理成個人表現）。
    欄位順序：[時間, 單元, 節, 類型, 評量者座號, 被評者座號(自評為0), 項目, 等第(1-3), 鼓勵語]。只回最近 4000 筆。 */

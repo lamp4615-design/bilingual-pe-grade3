@@ -85,6 +85,12 @@ th.sortable { cursor:pointer; user-select:none; } th.sortable:hover { color:var(
 .jref td, .jref th { padding:2px 8px; font-size:.85rem; text-align:center; }
 .jbar { position:sticky; bottom:0; z-index:2; background:var(--surface); border-top:1px solid var(--line); margin:10px -16px -4px; padding:8px 16px 10px; }
 .jbar .jsum { margin:0 0 6px; } .jsum:empty { display:none; }
+.jtbl { width:auto; min-width:min(100%,440px); } .jtbl th, .jtbl td { padding:6px 12px 6px 8px; } .jtbl th { white-space:nowrap; }
+#tbl tr:focus-within td { background:var(--brand-soft); }
+input.sec.bad { border-color:var(--bad); border-width:2px; background:var(--warn); }
+.jbad, .jdel { color:var(--bad); font-weight:700; font-size:.85rem; white-space:nowrap; } .jok { color:var(--brand); font-size:.85rem; white-space:nowrap; } .jun { color:#b7791f; font-weight:700; font-size:.85rem; white-space:nowrap; }
+@media (prefers-color-scheme: dark) { .jun { color:#e0a93a; } }
+.jbar .btn { min-width:6.5em; padding:10px 20px; }
 </style>
 </head>
 <body>
@@ -207,7 +213,10 @@ function go(t) {
   $('.sbar').classList.toggle('solo', GROUPS[g].length === 1);
   ({ today: viewToday, rec: viewRec, grade: viewGrade, peer: viewPeer, jrn: viewJournal, view: viewScores, stu: viewStudents, evt: viewEvents, grp: viewGroups, ros: viewRoster })[t]().catch((e) => { $('#main').innerHTML = '<div class="notice">讀取失敗：' + esc(e.message) + '</div>'; });
 }
-$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t || GROUPS[b.dataset.g][0]; useCtx(t); go(t); };
+$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t || GROUPS[b.dataset.g][0];
+  if (S.tab === 'rec' && t !== 'rec' && S.rec.dirty && !confirm('「登記成績」有輸入的數字還沒儲存，離開後會消失。確定要離開嗎？')) return;
+  useCtx(t); go(t); };
+window.addEventListener('beforeunload', (e) => { if (S.tab === 'rec' && S.rec.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ===== 今天：選班級與節次，一眼看到這一節還有什麼沒做 ===== */
 // 7 人一組時用教案的「七人組」輪替（和學生 iPad 相同）
@@ -288,82 +297,111 @@ async function viewToday() {
 
 /* ===== 1. 登記成績 ===== */
 async function viewRec() {
-  const R = S.rec; R.cls = R.cls || S.classes[0]; R.date = R.date || today();
+  const R = S.rec; R.cls = R.cls || S.classes[0]; R.date = R.date || today(); R.dirty = false;
   await scoresOf(R.item);
-  let dirty = false, teams = {};                        // dirty＝有輸入但還沒儲存；teams＝團體項目「隊 → 座號們」
+  let teams = {}, saved = {}, last = null, stamp = '';   // teams＝團體項目「隊 → 座號們」；saved＝這一頁載入時已存的值；last＝最後點到的格子；stamp＝最近一次儲存的時間
   $('#main').innerHTML = '<div class="card"><div class="row">' +
     '<div class="f"><label>班級</label><select id="c">' + optList(S.classes, R.cls) + '</select></div>' +
     '<div class="f"><label>項目</label><select id="i">' + itemOpts(R.item) + '</select></div>' +
     '<div class="f"><label>日期</label><input type="date" id="d" value="' + R.date + '"></div>' +
     '<div class="f"><label>第幾次</label><select id="t">' + [1, 2, 3].map((n) => '<option value="' + n + '"' + (R.trial === n ? ' selected' : '') + '>第 ' + n + ' 次</option>').join('') + '</select></div></div>' +
     '<p class="small muted" id="hint"></p><div id="jcut"></div><div class="scroll" id="tbl"></div>' +
-    '<div class="jbar"><div class="jsum" id="jsum"></div><div class="row"><button class="btn" id="save">儲存</button><span class="small muted" id="cnt"></span></div></div>' +
+    '<div class="jbar"><div class="jsum" id="jsum"></div><div class="row"><button class="btn ghost" id="next">下一位 ▶</button><button class="btn" id="save">儲存</button><span class="small muted" id="cnt"></span></div></div>' +
     '<p class="small muted" id="note"></p><div id="jref"></div></div>';
+  const kOf = (inp) => (inp.dataset.team != null ? 't' + inp.dataset.team : 'n' + inp.dataset.no);
+  const whoOf = (inp) => (inp.dataset.team != null ? (inp.dataset.team === '未分隊' ? '未分隊' : '第 ' + inp.dataset.team + ' 隊') : inp.dataset.no + ' 號');
+  // 輸入有問題就回傳一句話（空白＝沒問題，代表沒測）
+  const problem = (it, raw) => { if (raw === '') return ''; const v = Number(raw); if (!Number.isFinite(v)) return '不是數字'; if (it.jump && !Number.isInteger(v)) return '要整數'; if (v < it.min) return '太小了？'; if (v > it.max) return '太大了？'; return ''; };
   const draw = () => {
-    const it = itemOf(R.item); dirty = false; teams = {};
+    const it = itemOf(R.item); R.dirty = false; teams = {}; last = null;
     const cur = {}; S.scores[R.item].filter((r) => r['班級'] === R.cls && r['日期'] === R.date && Number(r['次別']) === R.trial).forEach((r) => { cur[r['座號']] = r['成績']; });
     const ro = clsRoster(R.cls), val = (x) => (x != null ? esc(x) : '');
+    const inp = (attr, key, v) => '<input class="sec" ' + attr + '="' + esc(key) + '" inputmode="' + (it.jump ? 'numeric' : 'decimal') + '" enterkeyhint="next" autocomplete="off" value="' + val(v) + '">';
+    const tail = it.jump ? '<td class="jsc"></td><td class="jtr"></td><td class="jst"></td>' : '<td class="jst"></td>';
+    $('#hint').textContent = '單位：' + it.unit + '（' + (it.jump ? '次數越多越好' : it.better === 'low' ? '數字越小越好' : '數字越大越好') + '，合理範圍 ' + it.min + '–' + it.max + '）' + (it.team ? '。團體項目一隊填一個數字，會記到隊上每位同學。' : '');
     if (!it.jump) {
-      $('#hint').textContent = '單位：' + it.unit + '（' + (it.better === 'low' ? '數字越小越好' : '數字越大越好') + '，合理範圍 ' + it.min + '–' + it.max + '）';
-      $('#jcut').innerHTML = ''; $('#jref').innerHTML = ''; $('#jsum').innerHTML = '';
-      $('#note').textContent = '空白＝沒測（缺席），不會寫入。要更正就直接改數字再儲存，同一天、同一次會覆蓋原本那筆。按 Enter 跳到下一位。';
-      $('#tbl').innerHTML = '<table><thead><tr><th>座號</th><th>隊</th><th>' + it.unit + '</th></tr></thead><tbody>' + ro.map((r) =>
-        '<tr><td>' + r['座號'] + '</td><td>' + r['隊'] + '</td><td><input class="sec" data-no="' + r['座號'] + '" inputmode="decimal" value="' + val(cur[r['座號']]) + '"></td></tr>').join('') + '</tbody></table>';
-      count(); return;
-    }
-    // 跳繩：輸入「跳了幾下」，右邊即時換算成得分與等第（金質／銀質／銅質／中等／待加強）
-    $('#hint').textContent = '單位：下（次數越多越好，合理範圍 0–' + it.max + '）。' + (it.team ? '團體項目一隊填一個數字，會記到隊上每位同學。' : '');
-    $('#jcut').innerHTML = '<div class="jcut"><b>各等第最少要：</b>' + jumpCuts(it).map((c) => '<span><span class="jt ' + c.tier.c + '">' + c.tier.k + '</span> ' + c.reps + ' 下</span>').join('') + '</div>';
-    $('#note').textContent = '空白＝沒測（缺席），不會寫入；0＝有測但一下都沒跳起來。要更正就直接改數字再儲存，同一天、同一次會覆蓋原本那筆。';
-    const head = '<th>下</th><th>得分</th><th>等第</th>';
-    if (it.team) {
-      ro.forEach((r) => { const k = r['隊'] === '' || r['隊'] == null ? '未分隊' : String(r['隊']); (teams[k] = teams[k] || []).push(r['座號']); });
-      const keys = Object.keys(teams).sort((a, b) => (Number(a) || 999) - (Number(b) || 999));
-      $('#tbl').innerHTML = '<table class="jtbl"><thead><tr><th>隊</th><th>成員座號</th>' + head + '</tr></thead><tbody>' + keys.map((k) => {
-        const got = teams[k].map((no) => cur[no]).find((x) => x != null);
-        return '<tr><td>' + (k === '未分隊' ? k : '第 ' + k + ' 隊') + '</td><td class="small muted">' + teams[k].join('、') + '</td><td><input class="sec" data-team="' + esc(k) + '" inputmode="numeric" enterkeyhint="next" value="' + val(got) + '"></td><td class="jsc"></td><td class="jtr"></td></tr>'; }).join('') + '</tbody></table>';
+      $('#jcut').innerHTML = ''; $('#jref').innerHTML = '';
+      $('#note').textContent = '空白＝沒測（缺席）。要更正就直接改數字再儲存，同一天、同一次會覆蓋原本那筆；把已存的數字清空再儲存，就會刪除那一筆（會先問你）。';
+      $('#tbl').innerHTML = '<table class="jtbl"><thead><tr><th>座號</th><th>隊</th><th>' + it.unit + '</th><th></th></tr></thead><tbody>' + ro.map((r) =>
+        '<tr><td><b>' + r['座號'] + '</b></td><td>' + r['隊'] + '</td><td>' + inp('data-no', r['座號'], cur[r['座號']]) + '</td>' + tail + '</tr>').join('') + '</tbody></table>';
     } else {
-      $('#tbl').innerHTML = '<table class="jtbl"><thead><tr><th>座號</th><th>隊</th>' + head + '</tr></thead><tbody>' + ro.map((r) =>
-        '<tr><td><b>' + r['座號'] + '</b>' + (r['暱稱'] ? ' <span class="small muted">' + esc(r['暱稱']) + '</span>' : '') + '</td><td>' + r['隊'] + '</td><td><input class="sec" data-no="' + r['座號'] + '" inputmode="numeric" enterkeyhint="next" value="' + val(cur[r['座號']]) + '"></td><td class="jsc"></td><td class="jtr"></td></tr>').join('') + '</tbody></table>';
+      // 跳繩：輸入「跳了幾下」，右邊即時換算成得分與等第（金質／銀質／銅質／中等／待加強）
+      $('#jcut').innerHTML = '<div class="jcut"><b>各等第最少要：</b>' + jumpCuts(it).map((c) => '<span><span class="jt ' + c.tier.c + '">' + c.tier.k + '</span> ' + c.reps + ' 下</span>').join('') + '</div>';
+      $('#note').textContent = '怎麼用：點座號那一列的格子，填「跳了幾下」，按「下一位」換下一格；全部填完按「儲存」。空白＝沒測（缺席）；0＝有測但一下都沒跳起來。填錯座號？把那一格清空再儲存，就會刪除那一筆（會先問你）。同一天同一次重存＝更正。';
+      const head = '<th>下</th><th>得分</th><th>等第</th><th></th>';
+      if (it.team) {
+        ro.forEach((r) => { const k = r['隊'] === '' || r['隊'] == null ? '未分隊' : String(r['隊']); (teams[k] = teams[k] || []).push(r['座號']); });
+        const keys = Object.keys(teams).sort((a, b) => (Number(a) || 999) - (Number(b) || 999));
+        $('#tbl').innerHTML = '<table class="jtbl"><thead><tr><th>隊</th><th>成員座號</th>' + head + '</tr></thead><tbody>' + keys.map((k) => {
+          const got = teams[k].map((no) => cur[no]).find((x) => x != null);
+          return '<tr><td><b>' + (k === '未分隊' ? k : '第 ' + k + ' 隊') + '</b></td><td class="small muted">' + teams[k].join('、') + '</td><td>' + inp('data-team', k, got) + '</td>' + tail + '</tr>'; }).join('') + '</tbody></table>';
+      } else {
+        $('#tbl').innerHTML = '<table class="jtbl"><thead><tr><th>座號</th><th>隊</th>' + head + '</tr></thead><tbody>' + ro.map((r) =>
+          '<tr><td><b>' + r['座號'] + '</b>' + (r['暱稱'] ? ' <span class="small muted">' + esc(r['暱稱']) + '</span>' : '') + '</td><td>' + r['隊'] + '</td><td>' + inp('data-no', r['座號'], cur[r['座號']]) + '</td>' + tail + '</tr>').join('') + '</tbody></table>';
+      }
+      $('#jref').innerHTML = '<details style="margin-top:10px"><summary>看這個項目的完整對照表</summary><div class="scroll"><table class="jref"><thead><tr><th>等第</th><th>得分</th><th>最少要跳</th></tr></thead><tbody>' +
+        JUMP_SCORES.map((s, i) => '<tr><td><span class="jt ' + tierOf(s).c + '">' + tierOf(s).k + '</span></td><td>' + s + '</td><td><b>' + it.jump[i] + '</b> 下</td></tr>').join('') + '</tbody></table></div>' +
+        '<p class="small muted">對照表來源：臺中市 104 學年度普及化跳繩決賽成績編製。次數達到某一列的次數，就得到那一列的分數；連 10 分那列都沒達到，記 0 分。</p></details>';
     }
-    $('#jref').innerHTML = '<details style="margin-top:10px"><summary>看這個項目的完整對照表</summary><div class="scroll"><table class="jref"><thead><tr><th>等第</th><th>得分</th><th>最少要跳</th></tr></thead><tbody>' +
-      JUMP_SCORES.map((s, i) => '<tr><td><span class="jt ' + tierOf(s).c + '">' + tierOf(s).k + '</span></td><td>' + s + '</td><td><b>' + it.jump[i] + '</b> 下</td></tr>').join('') + '</tbody></table></div>' +
-      '<p class="small muted">對照表來源：臺中市 104 學年度普及化跳繩決賽成績編製。次數達到某一列的次數，就得到那一列的分數；連 10 分那列都沒達到，記 0 分。</p></details>';
+    saved = {}; $$('.sec').forEach((x) => { if (x.value.trim() !== '') saved[kOf(x)] = x.value.trim(); });
     count();
   };
-  // 只在跳繩項目：每一列換算得分與等第，並統計各等第人數與平均
-  const jfresh = () => {
-    const it = itemOf(R.item); if (!it.jump) return;
-    const n = {}; let sum = 0, k = 0;
-    $$('.sec').forEach((inp) => { const tr = inp.closest('tr'), j = jumpOf(it, inp.value);
-      tr.querySelector('.jsc').textContent = j ? j.score : ''; tr.querySelector('.jtr').innerHTML = j ? '<span class="jt ' + j.tier.c + '">' + j.tier.k + '</span>' : '';
-      if (j) { n[j.tier.k] = (n[j.tier.k] || 0) + 1; sum += Number(inp.value); k++; } });
-    $('#jsum').innerHTML = k ? '<b>已輸入 ' + k + (it.team ? ' 隊' : ' 人') + '：</b>' + JUMP_TIERS.map((t) => '<span><span class="jt ' + t.c + '">' + t.k + '</span> ' + (n[t.k] || 0) + '</span>').join('') + '<span class="muted">平均 ' + fmt(sum / k, it) + ' 下</span>' : '';
-  };
-  const count = () => { const all = $$('.sec'), it = itemOf(R.item); $('#cnt').textContent = '已輸入 ' + all.filter((x) => x.value.trim()).length + ' / ' + all.length + (it.team ? ' 隊' : ' 人'); jfresh(); };
-  const leave = () => !dirty || confirm('這一頁有輸入的數字還沒儲存，切換後會消失。確定要切換嗎？');
-  $('#c').onchange = (e) => { if (!leave()) { e.target.value = R.cls; return; } R.cls = e.target.value; draw(); };
-  $('#i').onchange = async (e) => { if (!leave()) { e.target.value = R.item; return; } R.item = e.target.value; await scoresOf(R.item); draw(); };
-  $('#d').onchange = (e) => { if (!leave()) { e.target.value = R.date; return; } R.date = e.target.value; draw(); };
-  $('#t').onchange = (e) => { if (!leave()) { e.target.value = R.trial; return; } R.trial = Number(e.target.value); draw(); };
-  $('#tbl').oninput = () => { dirty = true; count(); };
-  $('#tbl').onkeydown = (e) => { if (e.key === 'Enter' && e.target.classList.contains('sec')) { e.preventDefault(); const all = $$('.sec'); const n = all[all.indexOf(e.target) + 1]; if (n) n.focus(); else e.target.blur(); } };
-  $('#save').onclick = async () => {
-    const it = itemOf(R.item), items = []; let bad = '';
-    const put = (no, v, note) => items.push({ '日期': R.date, '班級': R.cls, '項目': R.item, '座號': no, '次別': R.trial, '成績': v, '單位': it.unit, '備註': note || '' });
-    $$('.sec').forEach((inp) => {
-      const raw = inp.value.trim(); if (!raw) return; const v = Number(raw), team = inp.dataset.team, who = team != null ? '第 ' + team + ' 隊' : '座號 ' + inp.dataset.no;
-      if (!(v >= it.min && v <= it.max)) bad = bad || who + ' 的「' + raw + '」不在合理範圍（' + it.min + '–' + it.max + '）';
-      else if (it.jump && !Number.isInteger(v)) bad = bad || who + ' 的「' + raw + '」要填整數（跳了幾下）';
-      if (team != null) (teams[team] || []).forEach((no) => put(no, v, team + '隊團體')); else put(inp.dataset.no, v);
+  // 每一列：標出有問題的格子、換算得分與等第（跳繩）、顯示「已存／未存／將刪除」；並統計各等第人數與平均
+  const count = () => {
+    const it = itemOf(R.item), all = $$('.sec'), n = {}; let sum = 0, k = 0, filled = 0;
+    all.forEach((x) => {
+      const tr = x.closest('tr'), raw = x.value.trim(), why = problem(it, raw), key = kOf(x), st = tr.querySelector('.jst');
+      x.classList.toggle('bad', !!why); if (raw) filled++;
+      const j = !why && it.jump ? jumpOf(it, raw) : null;
+      if (it.jump) { tr.querySelector('.jsc').textContent = j ? j.score : ''; tr.querySelector('.jtr').innerHTML = why ? '<span class="jbad">' + why + '</span>' : j ? '<span class="jt ' + j.tier.c + '">' + j.tier.k + '</span>' : ''; }
+      if (j) { n[j.tier.k] = (n[j.tier.k] || 0) + 1; sum += Number(raw); k++; }
+      st.innerHTML = why ? (it.jump ? '' : '<span class="jbad">' + why + '</span>') : raw === '' ? (saved[key] !== undefined ? '<span class="jdel">將刪除</span>' : '') : (saved[key] !== undefined && Number(saved[key]) === Number(raw) ? '<span class="jok">✓ 已存</span>' : '<span class="jun">● 未存</span>');
     });
-    if (!R.date) return toast('請選日期'); if (bad) return toast(bad); if (!items.length) return toast('還沒有輸入任何成績');
+    $('#cnt').textContent = '已輸入 ' + filled + ' / ' + all.length + (it.team ? ' 隊' : ' 人') + (stamp ? '　✓ ' + stamp + ' 已儲存' : '');
+    $('#jsum').innerHTML = it.jump && k ? '<b>' + k + (it.team ? ' 隊' : ' 人') + '：</b>' + JUMP_TIERS.map((t) => '<span><span class="jt ' + t.c + '">' + t.k + '</span> ' + (n[t.k] || 0) + '</span>').join('') + '<span class="muted">平均 ' + fmt(sum / k, it) + ' 下</span>' : '';
+  };
+  const leave = () => !R.dirty || confirm('這一頁有輸入的數字還沒儲存，切換後會消失。確定要切換嗎？');
+  $('#c').onchange = (e) => { if (!leave()) { e.target.value = R.cls; return; } R.cls = e.target.value; stamp = ''; draw(); };
+  $('#i').onchange = async (e) => { if (!leave()) { e.target.value = R.item; return; } R.item = e.target.value; stamp = ''; await scoresOf(R.item); draw(); };
+  $('#d').onchange = (e) => { if (!leave()) { e.target.value = R.date; return; } R.date = e.target.value; stamp = ''; draw(); };
+  $('#t').onchange = (e) => { if (!leave()) { e.target.value = R.trial; return; } R.trial = Number(e.target.value); stamp = ''; draw(); };
+  $('#tbl').oninput = () => { R.dirty = true; count(); };
+  // 點進格子：記住是哪一格、整個數字選起來（直接打新數字就會取代舊的）
+  $('#tbl').addEventListener('focusin', (e) => { if (e.target.classList.contains('sec')) { last = e.target; const x = e.target; setTimeout(() => { try { x.select(); } catch (_) {} }, 0); } });
+  $('#tbl').onkeydown = (e) => { if (e.key === 'Enter' && e.target.classList.contains('sec')) { e.preventDefault(); $('#next').click(); } };
+  // iPad 的數字鍵盤沒有 Enter，所以用「下一位」按鈕：跳到最後點的那一格的下一格（還沒點過就跳到第一個空白格）
+  $('#next').onclick = () => {
+    const all = $$('.sec'); if (!all.length) return;
+    let i = last && all.includes(last) ? all.indexOf(last) + 1 : all.findIndex((x) => !x.value.trim());
+    if (i < 0) i = 0;
+    if (i >= all.length) { if (last) last.blur(); toast('已經是最後一位了，記得按「儲存」'); return; }
+    all[i].focus(); all[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+  $('#save').onclick = async () => {
+    const it = itemOf(R.item), items = [], gone = [], keys = []; let bad = null;
+    const keyRow = (no) => ({ '日期': R.date, '班級': R.cls, '項目': R.item, '座號': no, '次別': R.trial });
+    const put = (no, v, note) => items.push(Object.assign(keyRow(no), { '成績': v, '單位': it.unit, '備註': note || '' }));
+    $$('.sec').forEach((x) => {
+      const raw = x.value.trim(), team = x.dataset.team;
+      if (!raw) { if (saved[kOf(x)] !== undefined) { gone.push(x); (team != null ? teams[team] || [] : [x.dataset.no]).forEach((no) => keys.push(keyRow(no))); } return; }
+      const why = problem(it, raw);
+      if (why) { bad = bad || { x, msg: whoOf(x) + ' 的「' + raw + '」' + (why === '要整數' ? '要填整數（跳了幾下）' : why === '不是數字' ? '不是數字' : '不在合理範圍（' + it.min + '–' + it.max + '）') }; return; }
+      const v = Number(raw);
+      if (team != null) (teams[team] || []).forEach((no) => put(no, v, team + '隊團體')); else put(x.dataset.no, v);
+    });
+    if (!R.date) return toast('請選日期');
+    if (bad) { toast(bad.msg); bad.x.focus(); bad.x.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    if (!items.length && !keys.length) return toast('還沒有輸入任何成績');
+    if (gone.length && !confirm('原本已存的成績被清空了：' + gone.map(whoOf).join('、') + '。\n按「確定」會把這 ' + gone.length + (it.team ? ' 隊' : ' 位') + '的成績刪除；不想刪請按「取消」，再把數字填回去。')) return;
     $('#save').disabled = true;
     try {
-      const got = await run('tc_saveScores', items);                      // 後端只回傳這個班的資料，其他班的原有成績要留著
+      let got = null;
+      if (keys.length) got = await run('tc_deleteScores', keys);
+      if (items.length) got = await run('tc_saveScores', items);                 // 後端只回傳這個班的資料，其他班的原有成績要留著
       S.scores[R.item] = S.scores[R.item].filter((r) => r['班級'] !== R.cls).concat(got);
-      toast('已儲存 ' + items.length + ' 筆'); draw();
-    } catch (e) { toast('失敗：' + e.message); }
+      stamp = pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+      toast('已儲存 ' + items.length + ' 筆' + (keys.length ? '、刪除 ' + keys.length + ' 筆' : '')); draw();
+    } catch (e) { toast('失敗：' + e.message); try { S.scores[R.item] = await run('tc_getScores', R.item); } catch (_) { /* 讀不到就維持畫面上的數字，讓老師再按一次儲存 */ } }
     $('#save').disabled = false;
   };
   draw();
